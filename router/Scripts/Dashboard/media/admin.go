@@ -157,6 +157,9 @@ func rpc(method string, a Input) (any, error) {
 		}
 		return p, nil
 	case "create":
+		if a.Library == "Apps" && a.Mode != "read" {
+			return nil, errors.New("App downloads are read only")
+		}
 		if a.Mode != "read" && a.Mode != "write" || a.Days != 1 && a.Days != 7 && a.Days != 30 {
 			return nil, os.ErrInvalid
 		}
@@ -204,7 +207,7 @@ func rpc(method string, a Input) (any, error) {
 		if method == "revoke" {
 			return true, os.Remove(path.Join(records, p.ID))
 		}
-		if a.Mode != "read" && a.Mode != "write" {
+		if (p.Library == "Apps" && a.Mode != "read") || (a.Mode != "read" && a.Mode != "write") {
 			return nil, os.ErrInvalid
 		}
 		p.Enabled = a.Enabled

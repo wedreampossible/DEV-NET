@@ -133,7 +133,7 @@ func (g guest) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.ServeContent(w, r, name, fi.ModTime(), stream)
 		return
 	}
-	if p.Mode != "write" || r.Method != "POST" || r.Header.Get("X-Devnet-Write") != "1" {
+	if p.Library == "Apps" || p.Mode != "write" || r.Method != "POST" || r.Header.Get("X-Devnet-Write") != "1" {
 		http.Error(w, "Write access required", 403)
 		return
 	}

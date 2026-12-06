@@ -49,9 +49,21 @@ function local(net) {
     for (let addr in status.TailscaleIPs) if (contains(net,addr)) return true;
     return false;
 }
-let smb=false, dashboard=false, laptopDashboard=false, laptopSMB=false, studioSMB=false;
+let smb=false, dashboard=false, laptopDashboard=false, laptopSMB=false, studioSMB=false, studioAdmin=false;
 for (let r in map.PacketFilter) {
-    for (let c in r.Caps || []) if (local(c.Dst)) exit(1);
+    for (let c in r.Caps || []) {
+        if (!local(c.Dst)) continue;
+        // Funnel authorizes its relays through a peer capability, without granting a TCP port.
+        if (c.Cap != 'https://tailscale.com/cap/ingress' || length(c.Values || []) ||
+            length(r.Dsts || []) || length(r.SrcCaps || []) ||
+            !exists(map.SelfNode?.CapMap || {}, 'funnel')) exit(1);
+        let parts=split(c.Dst,'/'), ip=iptoarr(parts[0]);
+        if (index(status.TailscaleIPs,parts[0])<0 || length(parts)!=2 || int(parts[1])!=length(ip)*8) exit(1);
+        for (let src in r.Srcs || []) {
+            let bits=split(src,'/'), addr=iptoarr(bits[0]);
+            if (!addr || length(bits)!=2 || int(bits[1])!=length(addr)*8) exit(1);
+        }
+    }
     for (let d in r.Dsts || []) {
         if (!local(d.Net)) continue;
         if ((d.Net!=router+'/32' && d.Net!=router) || !length(r.Srcs || []) ||
@@ -67,13 +79,15 @@ for (let r in map.PacketFilter) {
                 if (d.Ports.First===8443) laptopDashboard=true;
                 else if (pc.smb===true && d.Ports.First===445) laptopSMB=true;
                 else exit(1);
-            } else if (studioPhone && (src==studioPhone || src==studioPhone+'/32') &&
-                       d.Ports.First===445) studioSMB=true;
-            else exit(1);
+            } else if (studioPhone && (src==studioPhone || src==studioPhone+'/32')) {
+                if (d.Ports.First===445) studioSMB=true;
+                else if (d.Ports.First===8443 && guest.dashboard===true) studioAdmin=true;
+                else exit(1);
+            } else exit(1);
         }
     }
 }
 exit(smb && (ARGV[3]!='tablet' || (tabletPorts[445] && tabletPorts[8443] && tabletPorts[2222])) && (ARGV[3]!='dashboard' || dashboard) &&
-    (ARGV[3]!='studio' || studioSMB) &&
+    (ARGV[3]!='studio' || studioSMB) && (ARGV[3]!='studio-admin' || (studioAdmin && studioSMB)) &&
     (ARGV[3]!='laptop' || (dashboard && laptopDashboard)) &&
     (ARGV[3]!='laptop-smb' || (dashboard && laptopDashboard && laptopSMB)) ? 0 : 1);

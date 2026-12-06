@@ -40,7 +40,7 @@ function mount(host,network){
             const actions=element('div',null,'sw-media-actions');
             const update=async(mode,en,remote)=>{await value(edit(p.id,mode,en,remote));await refreshState()};
             const perm=element('select');perm.setAttribute('aria-label','Permission for '+(p.folder||p.library));
-            for(const [v,t] of [['read','Read only'],['write','Read & write']]){const o=element('option',t);o.value=v;perm.append(o)}perm.value=p.mode;perm.onchange=run(()=>update(perm.value,p.enabled,p.remote));actions.append(perm);
+            for(const [v,t] of [['read','Read only'],['write','Read & write']]){const o=element('option',t);o.value=v;perm.append(o)}perm.value=p.mode;perm.disabled=p.library==='Apps';perm.onchange=run(()=>update(perm.value,p.enabled,p.remote));actions.append(perm);
             actions.append(button(p.enabled?'Turn off':'Turn on',run(()=>update(p.mode,!p.enabled,p.remote))));
             const wifi=button('Share Wi-Fi link',run(()=>give(p.id,false)));wifi.disabled=!p.enabled;actions.append(wifi);const qr=button('Wi-Fi QR',run(()=>showQR(p.id,false)));qr.disabled=!p.enabled;actions.append(qr);
             if(p.remote){const away=button('Share internet link',run(()=>give(p.id,true)));away.disabled=!p.enabled;actions.append(away);const qr=button('Internet QR',run(()=>showQR(p.id,true)));qr.disabled=!p.enabled;actions.append(qr)}
@@ -50,12 +50,13 @@ function mount(host,network){
         }
     }
     function ownerDownload(n){const f=element('form');f.method='POST';f.action=L.env.cgi_base+'/cgi-download';f.target='_blank';f.rel='noopener';
-        const base=lib==='WILKO'?'/tmp/wilko-smb-export':'/tmp/wilko-studio-export';
+        const base=lib==='Apps'?'/mnt/nas/DEV-NET-Apps':lib==='WILKO'?'/tmp/wilko-smb-export':'/tmp/wilko-studio-export';
         for(const [k,v] of Object.entries({sessionid:L.env.sessionid,path:base+'/'+(folder?folder+'/':'')+n,filename:n,mimetype:'application/octet-stream'})){const field=element('input');field.type='hidden';field.name=k;field.value=v;f.append(field)}
         document.body.append(f);f.submit();f.remove()
     }
     async function browse(offset=0){const v=++version;if(!offset){ready=false;get('file-rows').replaceChildren();get('issue-link').disabled=true}
         say('Opening folder…');const result=await value(list(lib,folder,offset));if(v!==version)return;
+        const mode=get('pass-mode');mode.disabled=lib==='Apps';if(mode.disabled)mode.value='read';
         ready=true;get('library').value=lib;get('folder-name').textContent=folder||lib;get('up-folder').disabled=!folder;get('issue-link').disabled=!L.hasViewPermission();
         for(const item of result.items){const row=button('',()=>item.dir?route(lib,(folder?folder+'/':'')+item.name):ownerDownload(item.name));row.className='sw-file-row';
             row.append(element('strong',item.name),element('small',item.dir?'Folder ›':size(item.size)+' ↓'));get('file-rows').append(row)}
@@ -76,7 +77,7 @@ function mount(host,network){
     async function navigate(){const isNetwork=location.hash==='#network';
         files.hidden=isNetwork;net.hidden=!isNetwork;for(const [id,selected] of [['tab-files',!isNetwork],['tab-network',isNetwork]])get(id).setAttribute('aria-current',selected?'page':'false');
         if(isNetwork){if(!loaded){loaded=true;network()}return}
-        const args=new URLSearchParams(location.hash.split('?')[1]||'');lib=args.get('library')==='STUDIO'?'STUDIO':'WILKO';folder=args.get('folder')||'';
+        const args=new URLSearchParams(location.hash.split('?')[1]||'');lib=['Apps','STUDIO'].includes(args.get('library'))?args.get('library'):'WILKO';folder=args.get('folder')||'';
         await Promise.all([browse(),refreshState()])
     }
     window.addEventListener('hashchange',run(navigate));run(navigate)()
