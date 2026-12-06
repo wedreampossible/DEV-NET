@@ -92,7 +92,7 @@ while read -r key target; do
                 wilko.dashboard) known="13c5721e75010ee499b024307fe2f999e1aa6c09eb25e34c4c41d07681ae4173 70c5d90290417788cec97b6f3212e0c61a785c2f5bcbc8b3e5c27d5e03f8b72d";;
                 balance-engine.sh) known="0a89f19c79b3e4b2c0314fa4ee32844820654aa637d756de1a947be1a53c7aa9";;
                 index.html) known="bb5456be102b31c23515884191031fd461f57c1bc94327b06e16eef3a0fdb01f 09ac2cf86a7948f90550ff28c0b4b077fab89af87228495bf54be4458ba69c7a";;
-                check-phone.uc) known="05f23ead895475ce9d045c3b406f148c240b73112b860c3f4be9180b742969f7 bebc75c0ae63adc001377d39cfff1c28e82b7b4d7208f2b3b310406156f14f68 dbb8c0beeaf7cd244093ea892457738b10f4865924b5f4e71bd270457e76b437";;
+                check-phone.uc) known="1b8d3e77fec0213184de7e99841c8b1ece028b200166202b9ae26cf56aabc3a4 05f23ead895475ce9d045c3b406f148c240b73112b860c3f4be9180b742969f7 bebc75c0ae63adc001377d39cfff1c28e82b7b4d7208f2b3b310406156f14f68 dbb8c0beeaf7cd244093ea892457738b10f4865924b5f4e71bd270457e76b437";;
                 menu.json) known="cc711e68b02a2203e5ee2ec40d99d4ce3f1311f3fa40f9f55690cbb4db976821";;
                 *) die "Existing file differs: $target";;
             esac
