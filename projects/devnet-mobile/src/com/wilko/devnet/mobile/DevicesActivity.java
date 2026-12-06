@@ -27,7 +27,7 @@ public final class DevicesActivity extends Activity {
     private DeviceReader reader;
     private LinearLayout page, rows;
     private TextView status;
-    private Button refresh;
+    private Button refresh, changeAccount;
     private boolean visible, busy;
     private String updated = "";
     private final Runnable poll = () -> fetch(null, null);
@@ -135,6 +135,8 @@ public final class DevicesActivity extends Activity {
         LinearLayout actions = new LinearLayout(this);
         page.addView(actions);
         refresh = button(actions, "Refresh", () -> fetch(null, null));
+        changeAccount = button(actions, "Change account", () -> { session = ""; updated = ""; signIn(""); });
+        changeAccount.setVisibility(View.GONE);
         status = label(page, "Reading device usage…", 15);
         rows = new LinearLayout(this);
         rows.setOrientation(LinearLayout.VERTICAL);
@@ -181,19 +183,30 @@ public final class DevicesActivity extends Activity {
         busy = true;
         refresh.setEnabled(false);
         if (user != null) status.setText("Signing in…");
+        if (rows != null) changeAccount.setEnabled(false);
         final String current = session;
         worker.execute(() -> {
             String active = current;
             DeviceReader.Snapshot snapshot = null;
-            boolean denied = false;
+            boolean denied = false, limited = false;
             String error = "";
             try {
                 if (user != null) active = reader.login(user, password);
                 snapshot = reader.read(active);
             } catch (DeviceReader.Denied e) {
-                denied = true;
-                error = user != null && active.isEmpty() ? "Sign-in failed. Check the router username and password."
-                        : "Router access expired or this account lacks permission to read devices. Sign in again.";
+                if (active.isEmpty()) {
+                    denied = true;
+                    error = "Sign-in failed. Check your router username and password.";
+                } else {
+                    try {
+                        denied = !reader.sessionActive(active);
+                        limited = !denied;
+                        error = denied ? "Your router session expired. Sign in again."
+                                : "You’re signed in. This account lacks permission for " + e.getMessage() + ".";
+                    } catch (Exception probeError) {
+                        error = "Couldn’t confirm your session. Check Tailscale and tap Refresh.";
+                    }
+                }
             } catch (SSLException e) {
                 error = "Router certificate verification failed. Check the fingerprint in Connection diagnostics.";
             } catch (Exception e) {
@@ -201,6 +214,7 @@ public final class DevicesActivity extends Activity {
             }
             final String token = active, message = error;
             final boolean signInRequired = denied;
+            final boolean permissionLimited = limited;
             final DeviceReader.Snapshot result = snapshot;
             runOnUiThread(() -> {
                 if (isDestroyed() || isFinishing()) return;
@@ -211,9 +225,14 @@ public final class DevicesActivity extends Activity {
                     if (rows == null) inventory();
                 }
                 refresh.setEnabled(true);
+                if (rows != null) {
+                    changeAccount.setEnabled(true);
+                    changeAccount.setVisibility(permissionLimited ? View.VISIBLE : View.GONE);
+                    if (permissionLimited) { rows.removeAllViews(); updated = ""; }
+                }
                 if (result != null) display(result);
                 else status.setText(message + (updated.isEmpty() ? "" : " Showing data from " + updated + "."));
-                if (visible && rows != null) handler.postDelayed(poll, 15000);
+                if (visible && rows != null && !permissionLimited) handler.postDelayed(poll, 15000);
             });
         });
     }

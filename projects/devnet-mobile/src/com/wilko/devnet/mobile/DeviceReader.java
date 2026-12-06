@@ -36,7 +36,17 @@ final class DeviceReader {
         pin = prefs.getString("certificate_sha256", "");
     }
 
-    static final class Denied extends IOException {}
+    static final class Denied extends IOException {
+        Denied(String operation) { super(operation); }
+    }
+
+    boolean sessionActive(String id) throws Exception {
+        try {
+            call(id, "session", "access", new JSONObject().put("scope", "ubus")
+                    .put("object", "session").put("function", "access"));
+            return true;
+        } catch (Denied e) { return false; }
+    }
 
     private JSONObject call(String session, String service, String method, JSONObject args) throws Exception {
         JSONArray params = new JSONArray().put(session).put(service).put(method).put(args);
@@ -54,7 +64,7 @@ final class DeviceReader {
             conn.setFixedLengthStreamingMode(payload.length);
             try (OutputStream out = conn.getOutputStream()) { out.write(payload); }
             int status = conn.getResponseCode();
-            if (status == 401 || status == 403) throw new Denied();
+            if (status == 401 || status == 403) throw new Denied(service + "." + method);
             if (status != 200) throw new IOException("Router HTTP " + status);
             try (InputStream input = conn.getInputStream()) {
                 ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -67,9 +77,9 @@ final class DeviceReader {
                 JSONObject reply = new JSONObject(out.toString("UTF-8"));
                 JSONObject error = reply.optJSONObject("error");
                 int code = error == null ? 0 : error.optInt("code");
-                if (code == -32002 || code == -32001) throw new Denied();
+                if (code == -32002 || code == -32001) throw new Denied(service + "." + method);
                 JSONArray result = reply.getJSONArray("result");
-                if (result.getInt(0) == 6) throw new Denied();
+                if (result.getInt(0) == 6) throw new Denied(service + "." + method);
                 if (result.getInt(0) != 0) throw new IOException(service + " unavailable");
                 return result.getJSONObject(1);
             }
@@ -79,14 +89,16 @@ final class DeviceReader {
     String login(String username, String password) throws Exception {
         String id = call(ANONYMOUS, "session", "login", new JSONObject().put("username", username)
                 .put("password", password)).getString("ubus_rpc_session");
-        if (!id.matches("[0-9a-f]{32}") || id.equals(ANONYMOUS)) throw new Denied();
+        if (!id.matches("[0-9a-f]{32}") || id.equals(ANONYMOUS)) throw new Denied("session.login");
         return id;
     }
 
     private String exec(String id, String command, String... args) throws Exception {
         JSONArray params = new JSONArray();
         for (String arg : args) params.put(arg);
-        JSONObject result = call(id, "file", "exec", new JSONObject().put("command", command).put("params", params));
+        JSONObject result;
+        try { result = call(id, "file", "exec", new JSONObject().put("command", command).put("params", params)); }
+        catch (Denied e) { throw new Denied(command + " " + String.join(" ", args)); }
         if (result.getInt("code") != 0) throw new IOException("Router command unavailable");
         return result.getString("stdout");
     }
@@ -106,43 +118,81 @@ final class DeviceReader {
 
     private static String mac(String value) { return value.toLowerCase(Locale.ROOT); }
 
+    private static String lanDevice(JSONArray interfaces) throws JSONException, IOException {
+        for (int i = 0; i < interfaces.length(); i++) {
+            JSONObject iface = interfaces.getJSONObject(i);
+            if ("lan".equals(iface.optString("interface"))) return iface.getString("device");
+        }
+        throw new IOException("LAN interface unavailable");
+    }
+
+    private static boolean recentlyReachable(JSONArray states) {
+        if (states == null) return false;
+        for (int i = 0; i < states.length(); i++) {
+            String state = states.optString(i);
+            if ("REACHABLE".equals(state) || "DELAY".equals(state) || "PROBE".equals(state)) return true;
+        }
+        return false;
+    }
+
+    private final Map<String,String> aliases = new HashMap<>();
+    private long nextAliasLookup;
+
+    private void resolveUnnamed(String id, Map<String,Device> devices) {
+        boolean missing = false;
+        for (Device dev : devices.values()) {
+            if (dev.name.isEmpty() && !aliases.containsKey(dev.mac)) missing = true;
+        }
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (missing && now >= nextAliasLookup) {
+            nextAliasLookup = now + 60000;
+            // Use the dashboard's public RPC contract for optional local names.
+            try {
+                JSONObject known = call(id, "devnet.traffic", "snapshot", new JSONObject()).getJSONObject("devices");
+                for (Iterator<String> it = known.keys(); it.hasNext();) {
+                    JSONObject item = known.getJSONObject(it.next());
+                    if (item.isNull("mac") || item.isNull("name")) continue;
+                    String mac = mac(item.getString("mac"));
+                    if (devices.containsKey(mac)) aliases.put(mac, item.getString("name"));
+                }
+            } catch (Exception ignored) { /* Host hints and addresses remain usable. */ }
+        }
+        for (Device dev : devices.values())
+            if (dev.name.isEmpty() && aliases.containsKey(dev.mac)) dev.name = aliases.get(dev.mac);
+    }
+
     Snapshot read(String id) throws Exception {
         Snapshot result = new Snapshot();
         Map<String,Device> devices = new HashMap<>();
-        String bridge = call(id, "network.interface.lan", "status", new JSONObject()).getString("device");
-        if (!bridge.matches("[A-Za-z0-9_.-]{1,15}")) throw new IOException("Unexpected LAN interface");
-        JSONArray members = call(id, "network.device", "status", new JSONObject().put("name", bridge))
-                .getJSONArray("bridge-members");
-        String fdb = exec(id, "/usr/sbin/brctl", "showmacs", bridge);
-        for (String line : fdb.split("\n")) {
-            String[] cols = line.trim().split("\\s+");
-            if (cols.length < 4 || !cols[2].equals("no")) continue;
-            Device dev = new Device(mac(cols[1]));
-            dev.attachment = "LAN · recently seen";
-            devices.put(dev.mac, dev);
+        String bridge = lanDevice(call(id, "network.interface", "dump", new JSONObject()).getJSONArray("interface"));
+        JSONObject network = call(id, "luci-rpc", "getNetworkDevices", new JSONObject());
+        JSONArray members = network.getJSONObject(bridge).getJSONArray("ports");
+        // These are the same read-only neighbor queries used by LuCI's Routing page.
+        for (String family : new String[] {"-4", "-6"}) {
+            JSONArray neighbors = new JSONArray(exec(id, "/sbin/ip", family, "-j", "neigh", "show"));
+            for (int i = 0; i < neighbors.length(); i++) {
+                JSONObject row = neighbors.getJSONObject(i);
+                if (!bridge.equals(row.optString("dev")) || row.isNull("lladdr")
+                        || !recentlyReachable(row.optJSONArray("state"))) continue;
+                Device dev = devices.computeIfAbsent(mac(row.getString("lladdr")), Device::new);
+                dev.attachment = "LAN · recently seen";
+                if (dev.address.isEmpty()) dev.address = row.optString("dst");
+            }
         }
-        JSONArray wireless = call(id, "iwinfo", "devices", new JSONObject()).getJSONArray("devices");
         for (int i = 0; i < members.length(); i++) {
             String member = members.getString(i);
-            for (int j = 0; j < wireless.length(); j++) {
-                if (!member.equals(wireless.getString(j))) continue;
-                JSONArray stations = call(id, "iwinfo", "assoclist", new JSONObject().put("device", member)).getJSONArray("results");
-                for (int k = 0; k < stations.length(); k++) {
-                    JSONObject station = stations.getJSONObject(k);
-                    if (!station.optBoolean("authorized", true)) continue;
-                    String key = mac(station.getString("mac"));
-                    Device dev = devices.computeIfAbsent(key, Device::new);
-                    dev.attachment = "Wi-Fi · connected";
-                }
+            JSONObject port = network.optJSONObject(member);
+            if (port == null || !port.optBoolean("wireless")) continue;
+            JSONArray stations = call(id, "iwinfo", "assoclist", new JSONObject().put("device", member)).getJSONArray("results");
+            for (int k = 0; k < stations.length(); k++) {
+                JSONObject station = stations.getJSONObject(k);
+                if (!station.optBoolean("authorized", true)) continue;
+                Device dev = devices.computeIfAbsent(mac(station.getString("mac")), Device::new);
+                dev.attachment = "Wi-Fi · connected";
             }
         }
         // DHCP and host hints label observed clients. They never establish presence.
         JSONObject hints = call(id, "luci-rpc", "getHostHints", new JSONObject());
-        JSONObject aliases = new JSONObject();
-        try {
-            JSONObject file = call(id, "file", "read", new JSONObject().put("path", "/usr/share/devnet-traffic/devices.json"));
-            aliases = new JSONObject(file.getString("data"));
-        } catch (Exception ignored) { /* Optional local dashboard aliases. */ }
         for (Iterator<String> it = hints.keys(); it.hasNext();) {
             String key = it.next();
             Device dev = devices.get(mac(key));
@@ -151,9 +201,9 @@ final class DeviceReader {
             dev.name = hint.optString("name", "");
             JSONArray ips = hint.optJSONArray("ipaddrs");
             if (ips == null || ips.length() == 0) ips = hint.optJSONArray("ip6addrs");
-            if (ips != null) dev.address = ips.optString(0, "");
+            if (ips != null && dev.address.isEmpty()) dev.address = ips.optString(0, "");
         }
-        for (Device dev : devices.values()) dev.name = aliases.optString(dev.mac, dev.name);
+        resolveUnnamed(id, devices);
         try {
             JSONObject usage = new JSONObject(exec(id, "/usr/libexec/nlbwmon-action", "download", "-g", "mac"));
             JSONArray columns = usage.getJSONArray("columns"), rows = usage.getJSONArray("data");
@@ -163,7 +213,10 @@ final class DeviceReader {
                 Device dev = devices.get(mac(row.getString(m)));
                 if (dev != null) { dev.down = row.getLong(down); dev.up = row.getLong(up); }
             }
-        } catch (Exception e) { result.warnings.add("Usage unavailable. Check bandwidth accounting and account permissions."); }
+        } catch (Denied e) {
+            if (!sessionActive(id)) throw e;
+            result.warnings.add("Your signed-in account lacks access to bandwidth totals.");
+        } catch (Exception e) { result.warnings.add("Usage unavailable. Check the router’s bandwidth monitor."); }
         result.devices.addAll(devices.values());
         result.devices.sort((a,b) -> {
             int byUse = Long.compare(b.down + b.up, a.down + a.up);
