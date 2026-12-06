@@ -11,7 +11,6 @@ import sys
 
 HERE=Path(__file__).resolve().parent
 SRC=HERE/'Dashboard'
-SMB=runpy.run_path(str(HERE/'smb-deploy-wired.py'))
 FILES={
     'check-phone.uc':'/usr/share/wilko-dashboard/check-phone.uc',
     'paused.nft':'/usr/share/wilko-dashboard/paused.nft',
@@ -166,6 +165,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--usb-usage-only", action="store_true", help="publish only the passive USB meter and its view")
     args = parser.parse_args()
+    SMB=runpy.run_path(str(HERE/'smb-deploy-wired.py'))
     selected = FILES
     if args.usb_usage_only:
         keys = ("panel.html","panel.css","smartwan.js","acl.json","wilko.usage","usb-meter-arm64","usb-meter-init")
