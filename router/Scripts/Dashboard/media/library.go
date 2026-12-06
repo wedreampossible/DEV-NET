@@ -197,6 +197,9 @@ func directory(lib, folder string) (*os.Root, error) {
 	return descend(r, folder, card)
 }
 func listing(dir *os.Root, skip int, device uint64) (Page, error) {
+	return listEntries(dir, skip, device, false)
+}
+func listEntries(dir *os.Root, skip int, device uint64, videoOnly bool) (Page, error) {
 	p := Page{Items: []Entry{}, Next: -1}
 	if skip < 0 || skip > 1000000 {
 		return p, errors.New("Invalid page")
@@ -219,6 +222,9 @@ func listing(dir *os.Root, skip int, device uint64) (Page, error) {
 			}
 			dev, _ := statID(fi)
 			if dev != device || (!fi.IsDir() && fi.Sys().(*syscall.Stat_t).Nlink != 1) {
+				continue
+			}
+			if videoOnly && !fi.IsDir() && videoType(it.Name()) == "" {
 				continue
 			}
 			if n >= skip {

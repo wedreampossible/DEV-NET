@@ -37,11 +37,15 @@ func (g guest) active(id, secret string) (Pass, bool) {
 	ok := e == nil && allowed(p) && (!g.remote || p.Remote) && len(secret) == 48 && subtle.ConstantTimeCompare([]byte(p.Secret), []byte(secret)) == 1
 	return p, ok
 }
-func (g guest) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func mediaHeaders(w http.ResponseWriter) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; media-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+}
+
+func (g guest) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	mediaHeaders(w)
 	if r.URL.Path != "/" {
 		http.NotFound(w, r)
 		return
@@ -70,17 +74,33 @@ func (g guest) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "This link is unavailable or has expired.", 403)
 		return
 	}
+	if op == "session" && r.Method == "POST" {
+		base, e := g.folder(p)
+		if e != nil {
+			http.Error(w, "Shared folder is offline.", 503)
+			return
+		}
+		base.Close()
+		http.SetCookie(w, &http.Cookie{Name: key, Value: secret, Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode, Expires: time.Unix(p.Until, 0)})
+		respond(w, map[string]bool{"ok": true})
+		return
+	}
+	g.content(w, r, p, func() bool {
+		latest, ok := g.active(id, secret)
+		return ok && latest.Mode == p.Mode
+	})
+}
+
+// Folder capabilities and signed-in users share the same confined file operations.
+func (g guest) content(w http.ResponseWriter, r *http.Request, p Pass, active func() bool) {
+	q := r.URL.Query()
+	op := q.Get("op")
 	base, e := g.folder(p)
 	if e != nil {
 		http.Error(w, "Shared folder is offline.", 503)
 		return
 	}
 	defer base.Close()
-	if op == "session" && r.Method == "POST" {
-		http.SetCookie(w, &http.Cookie{Name: key, Value: secret, Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode, Expires: time.Unix(p.Until, 0)})
-		respond(w, map[string]bool{"ok": true})
-		return
-	}
 	dir, e := descend(base, q.Get("dir"), g.device)
 	if e != nil {
 		http.NotFound(w, r)
@@ -89,7 +109,7 @@ func (g guest) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer dir.Close()
 	if op == "list" && r.Method == "GET" {
 		n, _ := strconv.Atoi(q.Get("skip"))
-		pg, e := listing(dir, n, g.device)
+		pg, e := listEntries(dir, n, g.device, p.Mode == "watch")
 		if e != nil {
 			http.Error(w, "Cannot list folder", 400)
 			return
@@ -119,6 +139,16 @@ func (g guest) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		ct := mime.TypeByExtension(strings.ToLower(path.Ext(name)))
+		if video := videoType(name); video != "" {
+			ct = video
+		}
+		if p.Mode == "watch" {
+			ct = videoType(name)
+			if ct == "" || q.Get("play") != "1" {
+				http.Error(w, "Choose a video to play", http.StatusForbidden)
+				return
+			}
+		}
 		disposition := "attachment"
 		if q.Get("play") == "1" && (strings.HasPrefix(ct, "video/") || strings.HasPrefix(ct, "audio/")) {
 			disposition = "inline"
@@ -129,11 +159,12 @@ func (g guest) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": name}))
 		// Treat all uploaded bytes as untrusted, even when opened directly.
 		w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'")
-		stream := &checkedFile{File: f, check: func() bool { _, ok := g.active(id, secret); return ok }}
+		stream := &checkedFile{File: f, check: active}
 		http.ServeContent(w, r, name, fi.ModTime(), stream)
 		return
 	}
-	if p.Library == "Apps" || p.Mode != "write" || r.Method != "POST" || r.Header.Get("X-Devnet-Write") != "1" {
+	canAdd := p.Mode == "add" && (op == "mkdir" || (op == "upload" && q.Get("replace") != "1"))
+	if p.Library == "Apps" || !(p.Mode == "write" || canAdd) || r.Method != "POST" || r.Header.Get("X-Devnet-Write") != "1" {
 		http.Error(w, "Write access required", 403)
 		return
 	}
@@ -204,7 +235,7 @@ func (g guest) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	// Recheck permission after a long upload. Link installs a completed file
 	// atomically and refuses to overwrite an existing name.
-	if latest, ok := g.active(id, secret); !ok || latest.Mode != "write" {
+	if !active() {
 		http.Error(w, "Access changed", 403)
 		return
 	}
@@ -269,7 +300,11 @@ func serve() error {
 		if e = os.Chmod(sock, 0600); e != nil {
 			return e
 		}
-		s := &http.Server{Handler: guest{scope == "guest", readPass, passDir, card, slots}, ReadHeaderTimeout: 8 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10}
+		g := guest{scope == "guest", readPass, passDir, card, slots}
+		mux := http.NewServeMux()
+		mux.Handle("/", g)
+		mux.Handle("/media/", newMediaLogins(g, "/etc/devnet-media"))
+		s := &http.Server{Handler: mux, ReadHeaderTimeout: 8 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10}
 		go func() { errs <- s.Serve(l) }()
 	}
 	return <-errs

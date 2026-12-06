@@ -35,7 +35,8 @@ public final class MainActivity extends Activity {
     private static final String CERT_DIGEST = "certificate_sha256";
 
     private enum Section {
-        DASHBOARD("Dashboard"),
+        DASHBOARD("Media"),
+        ROUTER("Router tools"),
         NAS("NAS Files"),
         MEDIA("Media"),
         DEVICES("Devices"),
@@ -131,6 +132,11 @@ public final class MainActivity extends Activity {
         }
         switch (section) {
             case DASHBOARD:
+                addButton(page, "Guest · Watch videos", () -> openSharedMedia("guest"));
+                addButton(page, "DEV-MAN STUDIO · Work media", () -> openSharedMedia("studio"));
+                addButton(page, "Router tools", () -> show(Section.ROUTER));
+                break;
+            case ROUTER:
                 showDashboard();
                 break;
             case SETTINGS:
@@ -146,6 +152,10 @@ public final class MainActivity extends Activity {
                 addText(page, "Planned · AI workspace access", 17, MUTED);
                 break;
         }
+    }
+
+    private void openSharedMedia(String library) {
+        startActivity(new Intent(this, SharedMediaActivity.class).putExtra("library",library));
     }
 
     private void showDashboard() {
