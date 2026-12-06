@@ -1,0 +1,24 @@
+# Private counters for forwarded SmartWAN TCP connections. The two maps use the
+# kernel connection ID as an unsigned 32-bit key and retain the original tuple.
+create table ip devnet_history { comment "DEV-NET TCP history v1"; }
+table ip devnet_history {
+    map received {
+        type mark : ipv4_addr . ipv4_addr . inet_service . inet_service . mark
+        flags dynamic,timeout
+        timeout 2m
+        size 2048
+        counter
+    }
+    map sent {
+        type mark : ipv4_addr . ipv4_addr . inet_service . inet_service . mark
+        flags dynamic,timeout
+        timeout 2m
+        size 2048
+        counter
+    }
+    chain forwarded {
+        type filter hook forward priority filter + 1; policy accept;
+        meta l4proto tcp ct mark & 0x30000000 { 0x10000000, 0x20000000 } ct direction original iifname "br-lan" update @sent { ct id : ct original ip saddr . ct original ip daddr . ct original proto-src . ct original proto-dst . ct mark }
+        meta l4proto tcp ct mark & 0x30000000 { 0x10000000, 0x20000000 } ct direction reply oifname "br-lan" update @received { ct id : ct original ip saddr . ct original ip daddr . ct original proto-src . ct original proto-dst . ct mark }
+    }
+}

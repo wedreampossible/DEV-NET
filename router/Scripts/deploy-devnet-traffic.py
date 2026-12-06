@@ -30,6 +30,7 @@ paths = {
     "dns-names.uc": "/usr/share/devnet-traffic/dns-names.uc",
     "dns-names.init": "/etc/init.d/devnet-dns-names",
     "recent.uc": "/usr/share/devnet-traffic/recent.uc",
+    "recent.nft": "/usr/share/devnet-traffic/recent.nft",
     "recent.init": "/etc/init.d/devnet-recent",
     "devnet.traffic": "/usr/libexec/rpcd/devnet.traffic",
     "acl.json": "/usr/share/rpcd/acl.d/devnet-traffic.json",
@@ -90,6 +91,14 @@ ucode -c -o names.ucb dns-names.uc
 sh -n dns-names.init
 ucode -c -o recent.ucb recent.uc
 sh -n recent.init
+for option in flow_offloading flow_offloading_hw; do
+    [ "$(uci -q get firewall.@defaults[0].$option || echo 0)" = 0 ] || { echo 'Forwarding offload is enabled' >&2; exit 1; }
+done
+if nft -t list table ip devnet_history > existing-table 2>/dev/null; then
+    grep -Fq 'comment "DEV-NET TCP history v1"' existing-table || { echo 'Unmanaged accounting table' >&2; exit 1; }
+else
+    nft -c -f recent.nft
+fi
 ucode devnet.traffic list | jsonfilter -e '@.snapshot' | grep -q '{'
 printf '%s  %s\n' ORIGINAL /www/luci-static/resources/view/wilko/smartwan.js | sha256sum -cs -
 while read -r key path; do
@@ -124,6 +133,17 @@ if grep -q '^dns-names\.' written || [ "$was_running" = 0 ]; then
 fi
 if [ -s written ]; then /etc/init.d/rpcd reload; fi
 if grep -q '^recent\.' written || [ "$history_running" = 0 ]; then
+    if [ "$history_running" = 1 ]; then
+        flushed=0
+        for i in $(seq 1 45); do
+            if ubus call devnet.history groups > health && [ "$(jsonfilter -i health -e @.archive.pending)" = 0 ]; then
+                flushed=1
+                break
+            fi
+            sleep 1
+        done
+        [ "$flushed" = 1 ] || { echo 'History journal has pending writes' >&2; exit 1; }
+    fi
     history_changed=1
     if [ "$history_running" = 1 ]; then "$history" restart; else "$history" start; fi
 fi
@@ -173,7 +193,7 @@ def main():
         aliases = {mac: socket.gethostname()} if any(line.split()[0:1]==[route["prefsrc"]] and
                    len(line.split())==6 and line.split()[3].lower()==mac and line.split()[5]=="br-lan"
                    for line in arp) else {}
-        files = {key:(SRC/key).read_bytes() for key in ("devnet.traffic","acl.json","traffic.css","traffic.js","dns-names.uc","dns-names.init","recent.uc","recent.init")}
+        files = {key:(SRC/key).read_bytes() for key in ("devnet.traffic","acl.json","traffic.css","traffic.js","dns-names.uc","dns-names.init","recent.uc","recent.nft","recent.init")}
         files.update({"locations.bin":geo,"devices.json":json.dumps(aliases).encode(),
                       "smartwan.js":base.replace(anchor,hook+"\n"+anchor).encode()})
         files["installed.sha256"]="".join(f"{digest(data)}  {paths[key]}\n" for key,data in files.items() if key!="smartwan.js").encode()

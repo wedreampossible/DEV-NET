@@ -165,37 +165,57 @@ function resume(record) {
     record.status = null;
 }
 
+function meterDelta(current, previous) {
+    if (current == null) return 0;
+    if (previous == null || current < previous) return current;
+    return current - previous;
+}
+
 function consume(sample, wall) {
     healthy = sample?.accounting == true && type(sample.flows) == 'array' && length(sample.boot) > 0;
+    partial = sample?.partial == true;
+    if (partial) disk.partialSamples++;
     if (!healthy) return;
     let baseline = boot != sample.boot;
     if (baseline) { tracked = {}; records = []; groups = {}; boot = sample.boot; }
-    partial = sample.partial == true;
-    if(partial) disk.partialSamples++;
     let now = sample.seconds, fresh = {};
     for (let f in sample.flows) {
-        let key = join('|',slice(f,0,6)), r = tracked[key];
+        let metered = f[9] != null;
+        let key = metered ? join('|',[...slice(f,0,5),f[9]]) : join('|',slice(f,0,6));
+        let r = tracked[key];
         let dev = sample.devices?.[f[0]];
         if (r?.missing && (now-r.seen > tcp_gap || (dev?.mac && r.mac && r.mac != dev.mac)))
             r = null;
-        if (r && (f[6] < r.rx || f[7] < r.tx || (r.ended && !f[8]))) {
+        if (!metered && r && (f[6] < r.rx || f[7] < r.tx || (r.ended && !f[8]))) {
             journal(r,'tuple replaced',wall); remember(r,'last-seen');
             r = null;
         }
         if (!r) r = {sequence:++serial, id:generation+'-'+serial, client:f[0], ip:f[1], sport:f[2],
             port:f[3], proto:f[4], wan:f[5], rx:0, tx:0, first:now, firstWall:wall, active:now, stamp:wall, status:null,
-            loggedRx:baseline?f[6]:0, loggedTx:baseline?f[7]:0};
+            loggedRx:baseline?(f[6]||0):0, loggedTx:baseline?(f[7]||0):0};
+        // Either direction can independently age out during an asymmetric flow.
+        // Keep its last total, then add only new bytes if that direction returns.
+        let rx = f[6], tx = f[7];
+        if (metered) {
+            rx = r.rx + meterDelta(rx,r.rawRx);
+            tx = r.tx + meterDelta(tx,r.rawTx);
+            r.rawRx = f[6]; r.rawTx = f[7];
+        }
         if (r.missing && !f[8] && r.status == 'last-seen' && now-r.active < idle) resume(r);
         delete r.missing;
-        if (f[6] > r.rx) {
-            if (r.status != 'closed') resume(r);
+        let transferred = rx > r.rx || tx > r.tx;
+        if (rx > r.rx) {
+            if (r.status != 'closed' || (metered && !f[8])) resume(r);
             r.active = now; r.stamp = wall;
         }
-        r.rx = f[6]; r.tx = f[7]; r.seen = now; r.ended = f[8];
-        if (dev?.name) r.device = dev.name;
-        if (dev?.mac) r.mac = dev.mac;
+        r.rx = rx; r.tx = tx; r.seen = now; r.ended = f[8];
+        // A retained TCP counter can outlive a DHCP lease or DNS answer.
+        if (!metered || (transferred && (!r.mac || r.mac == dev?.mac))) {
+            if (dev?.name) r.device = dev.name;
+            if (dev?.mac) r.mac = dev.mac;
+        }
         let hint = sample.names?.[r.ip];
-        if (hint) {
+        if (hint && (!metered || transferred)) {
             // A different DNS name on the same flow makes its service ambiguous.
             let names = uniq(sort([...(r.dns?.names || []), ...(hint.names || [])]));
             r.dns = {names:slice(names,0,3), shared:hint.shared || r.dns?.shared || length(names)>1};
@@ -245,7 +265,7 @@ const api = bus.publish('devnet.history', {
 if (!api) exit(1);
 const timer = uloop.timer(100, function() {
     // snapshot is an independent rpcd process. It already correlates LAN identity and DNS.
-    try { consume(bus.call('devnet.traffic','snapshot',{}),time()); }
+    try { consume(bus.call('devnet.traffic','historySnapshot',{}),time()); }
     catch (_) { healthy = false; }
     let now=clock(true)[0];
     if(now>=nextFlush) {
