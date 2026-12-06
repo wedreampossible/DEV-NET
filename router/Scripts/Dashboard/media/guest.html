@@ -10,7 +10,7 @@ const role=location.pathname==='/media/guest/'?'guest':location.pathname==='/med
 const nativeVideo=role && navigator.userAgent.includes(' DEVNET-VLC/1');
 const roleName=role==='guest'?'Guest':'DEV-MAN STUDIO';
 const installed=Number((navigator.userAgent.match(/ DEVNET-UPDATE\/(\d+)/)||[])[1]) || 0;
-let updateRequest=0;
+let updateRequest=0, checkedOnOpen=false;
 async function checkRelease(){
  const request=++updateRequest;
  $('release-panel').hidden=false;$('release-download').hidden=true;$('release-copy').hidden=true;
@@ -36,7 +36,7 @@ $('release-copy').onclick=async()=>{
 };
 let dir='',next=-1,version=0,mode='read';
 function promptLogin(message){
-    updateRequest++;$('release-panel').hidden=true;version++;dir='';$('rows').replaceChildren();$('player').replaceChildren();$('browser').hidden=true;
+    checkedOnOpen=false;updateRequest++;$('release-panel').hidden=true;version++;dir='';$('rows').replaceChildren();$('player').replaceChildren();$('browser').hidden=true;
     $('title').textContent=roleName;$('detail').textContent=role==='guest'?'Guest videos':'Work media';$('signin').hidden=false;say(message||'');
 }
 function endpoint(op,extra={}){const u=new URL(location.pathname,location.origin);u.search=new URLSearchParams({id,op,dir,...extra});return u}
@@ -57,7 +57,18 @@ function draw(x){
  if(mode==='write')row.append(btn('Delete',async()=>{if(confirm('Delete '+x.name+'?')){await call('remove',{name:x.name},{method:'POST',headers:{'X-Devnet-Write':'1'}});await openFolder(dir)}}))
  }$('rows').append(row)
 }
-async function load(skip){const v=version;const page=await call('list',{skip});if(v!==version)return;mode=page.mode;$('write').hidden=mode!=='add'&&mode!=='write';$('signin').hidden=true;$('logout').hidden=!role;$('updates').hidden=!role;if(role && location.hash==='#updates' && $('release-panel').hidden)checkRelease();$('title').textContent=role?roleName:page.name;$('detail').textContent=({read:'Read only',watch:'Watch videos',add:'View and add files',write:'Read & write'}[mode])+' · Expires '+new Date(page.until*1000).toLocaleString();$('browser').hidden=false;$('up').disabled=!dir;$('crumb').textContent=dir||page.name;page.items.forEach(draw);next=page.next;$('more').hidden=next<0;say(!skip&&!page.items.length?'This folder is empty.':'')}
+async function checkOnOpen(){
+ if(!role || checkedOnOpen)return;
+ checkedOnOpen=true;
+ if(location.hash==='#updates'){checkRelease();return}
+ if(!installed)return;
+ const request=updateRequest;
+ try{
+  const release=await call('app-version');
+  if(request===updateRequest && release.code>installed)checkRelease();
+ }catch(e){/* The files view also works while the release is offline. */}
+}
+async function load(skip){const v=version;const page=await call('list',{skip});if(v!==version)return;mode=page.mode;$('write').hidden=mode!=='add'&&mode!=='write';$('signin').hidden=true;$('logout').hidden=!role;$('updates').hidden=!role;checkOnOpen();$('title').textContent=role?roleName:page.name;$('detail').textContent=({read:'Read only',watch:'Watch videos',add:'View and add files',write:'Read & write'}[mode])+' · Expires '+new Date(page.until*1000).toLocaleString();$('browser').hidden=false;$('up').disabled=!dir;$('crumb').textContent=dir||page.name;page.items.forEach(draw);next=page.next;$('more').hidden=next<0;say(!skip&&!page.items.length?'This folder is empty.':'')}
 async function openFolder(p){dir=p;version++;$('rows').replaceChildren();$('player').replaceChildren();await load(0)}
 $('up').onclick=()=>openFolder(dir.split('/').slice(0,-1).join('/')).catch(e=>say(e.message));$('more').onclick=()=>load(next).catch(e=>say(e.message));
 $('mkdir').onclick=async()=>{try{const name=prompt('Folder name');if(name){await call('mkdir',{name},{method:'POST',headers:{'X-Devnet-Write':'1'}});await openFolder(dir)}}catch(e){say(e.message)}};

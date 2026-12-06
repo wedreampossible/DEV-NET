@@ -170,6 +170,10 @@ func (m *mediaLogins) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Write(guestPage)
 		return
 	}
+	if op == "app-version" {
+		serveAppRelease(w, r, op)
+		return
+	}
 	a, e := m.account(role)
 	if e != nil {
 		http.Error(w, "This library is currently unavailable", 503)
@@ -198,7 +202,7 @@ func (m *mediaLogins) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if op == "app-release" || (op == "file" && r.URL.Query().Get("release") == "android") {
-		serveAppRelease(w, r, op == "app-release")
+		serveAppRelease(w, r, op)
 		return
 	}
 	p := Pass{Library: lib, Folder: folder, FolderInode: a.Inode, Mode: a.Mode, Until: s.Expires.Unix(), Enabled: true}
