@@ -178,7 +178,7 @@ func (g guest) content(w http.ResponseWriter, r *http.Request, p Pass, active fu
 	}
 	if op == "remove" {
 		fi, e := dir.Lstat(name)
-		if e != nil || !fi.Mode().IsRegular() {
+		if e != nil || (!fi.Mode().IsRegular() && !(strings.HasPrefix(r.URL.Path, "/media/") && fi.IsDir())) {
 			http.NotFound(w, r)
 			return
 		}
