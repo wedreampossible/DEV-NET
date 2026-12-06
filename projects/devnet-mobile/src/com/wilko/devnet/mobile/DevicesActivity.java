@@ -2,6 +2,7 @@ package com.wilko.devnet.mobile;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.os.Handler;
@@ -22,6 +23,18 @@ import javax.net.ssl.SSLException;
 
 public final class DevicesActivity extends Activity {
     private static String session = "", sessionIdentity = "";
+    private static final int DETAIL = 1;
+
+    static String currentSession(DeviceReader reader) {
+        return sessionIdentity.equals(reader.identity()) ? session : "";
+    }
+
+    static void rememberSession(DeviceReader reader, String id) {
+        sessionIdentity = reader.identity();
+        session = id;
+    }
+
+    private int accountGeneration;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Handler handler = new Handler();
     private DeviceReader reader;
@@ -40,8 +53,7 @@ public final class DevicesActivity extends Activity {
             label(page, e.getMessage(), 17);
             return;
         }
-        String identity = reader.origin + "\n" + reader.pinOrigin + "\n" + reader.pin;
-        if (!sessionIdentity.equals(identity)) { session = ""; sessionIdentity = identity; }
+        if (!sessionIdentity.equals(reader.identity())) rememberSession(reader, "");
         if (session.isEmpty()) signIn("");
         else inventory();
     }
@@ -50,6 +62,17 @@ public final class DevicesActivity extends Activity {
         super.onResume();
         visible = true;
         if (reader != null && !session.isEmpty() && rows != null) fetch(null, null);
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request == DETAIL && result == DeviceTrafficActivity.SIGN_IN) {
+            accountGeneration++;
+            busy = false;
+            session = "";
+            updated = "";
+            signIn("Your router session expired. Sign in again.");
+        }
     }
 
     @Override protected void onPause() {
@@ -131,7 +154,7 @@ public final class DevicesActivity extends Activity {
 
     private void inventory() {
         header();
-        label(page, "Downloaded and uploaded during the router’s current accounting period.", 16);
+        label(page, "Current accounting period · Tap a device for live traffic.", 16);
         LinearLayout actions = new LinearLayout(this);
         page.addView(actions);
         refresh = button(actions, "Refresh", () -> fetch(null, null));
@@ -170,6 +193,12 @@ public final class DevicesActivity extends Activity {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
             lp.topMargin = dp(9);
             rows.addView(card, lp);
+            card.setFocusable(true);
+            android.util.TypedValue touch = new android.util.TypedValue();
+            getTheme().resolveAttribute(android.R.attr.selectableItemBackground, touch, true);
+            card.setForeground(getDrawable(touch.resourceId));
+            card.setOnClickListener(v -> startActivityForResult(new Intent(this, DeviceTrafficActivity.class)
+                    .putExtra("mac", dev.mac).putExtra("name", dev.title()).putExtra("address", dev.address), DETAIL));
             label(card, dev.title(), 19).setTypeface(Typeface.DEFAULT, Typeface.BOLD);
             String address = dev.name.isEmpty() || dev.address.isEmpty() ? "" : " · " + dev.address;
             label(card, dev.attachment + address, 15);
@@ -185,6 +214,7 @@ public final class DevicesActivity extends Activity {
         if (user != null) status.setText("Signing in…");
         if (rows != null) changeAccount.setEnabled(false);
         final String current = session;
+        final int account = accountGeneration;
         worker.execute(() -> {
             String active = current;
             DeviceReader.Snapshot snapshot = null;
@@ -217,11 +247,11 @@ public final class DevicesActivity extends Activity {
             final boolean permissionLimited = limited;
             final DeviceReader.Snapshot result = snapshot;
             runOnUiThread(() -> {
-                if (isDestroyed() || isFinishing()) return;
+                if (account != accountGeneration || isDestroyed() || isFinishing()) return;
                 busy = false;
                 if (signInRequired) { session = ""; updated = ""; signIn(message); return; }
                 if (!token.isEmpty()) {
-                    session = token;
+                    rememberSession(reader, token);
                     if (rows == null) inventory();
                 }
                 refresh.setEnabled(true);
