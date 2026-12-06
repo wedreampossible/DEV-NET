@@ -21,9 +21,9 @@ import (
 )
 
 type Input struct {
-	Library, Folder, Mode, ID string
-	Remote, Enabled           bool
-	Days, Skip                int
+	Library, Folder, Mode, ID, Name, Destination string
+	Remote, Enabled                              bool
+	Days, Skip                                   int
 }
 type Endpoints struct{ Local, Public, Admin, LocalAdmin string }
 
@@ -140,6 +140,21 @@ func rpc(method string, a Input) (any, error) {
 		return nil, e
 	}
 	switch method {
+	case "move":
+		if _, ok := exports[a.Library]; !ok {
+			return nil, os.ErrPermission
+		}
+		base, err := library(a.Library)
+		if err != nil {
+			return nil, err
+		}
+		defer base.Close()
+		source, err := descend(base, a.Folder, card)
+		if err != nil {
+			return nil, err
+		}
+		defer source.Close()
+		return true, moveFile(base, source, a.Name, a.Destination, card)
 	case "history":
 		flag := "off"
 		if a.Enabled {
@@ -385,7 +400,7 @@ func main() {
 		return
 	}
 	if len(os.Args) == 2 && os.Args[1] == "list" {
-		io.WriteString(os.Stdout, `{"browse":{"library":"String","folder":"String","skip":"Integer"},"state":{},"link":{"id":"String"},"create":{"library":"String","folder":"String","mode":"String","days":"Integer","remote":"Boolean"},"update":{"id":"String","mode":"String","enabled":"Boolean","remote":"Boolean"},"revoke":{"id":"String"},"history":{"enabled":"Boolean"}}`)
+		io.WriteString(os.Stdout, `{"move":{"library":"String","folder":"String","name":"String","destination":"String"},"browse":{"library":"String","folder":"String","skip":"Integer"},"state":{},"link":{"id":"String"},"create":{"library":"String","folder":"String","mode":"String","days":"Integer","remote":"Boolean"},"update":{"id":"String","mode":"String","enabled":"Boolean","remote":"Boolean"},"revoke":{"id":"String"},"history":{"enabled":"Boolean"}}`)
 		return
 	}
 	if len(os.Args) != 3 || os.Args[1] != "call" {

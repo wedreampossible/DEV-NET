@@ -1,8 +1,10 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DEV-NET · Shared folder</title>
 <style>
 :root{color-scheme:dark;font:16px system-ui;background:#101a1d;color:#e7f3ed}*{box-sizing:border-box}main{max-width:54rem;margin:auto;padding:clamp(1rem,5vw,3rem)}header{border-bottom:1px solid #395450;padding:1rem 0}.brand{color:#8be0c2;font-weight:700;letter-spacing:.08em}h1{margin:.8rem 0 .4rem;font-size:clamp(1.8rem,5vw,2.6rem)}button,a{font:inherit;color:inherit}button,label.btn{background:#213632;border:1px solid #45635b;border-radius:.7rem;padding:.6rem .85rem;cursor:pointer}button:disabled{opacity:.6}a{color:#aeefd8}.row,.actions{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap}.row{padding:.8rem 0;border-bottom:1px solid #2b4440}.login{display:grid;gap:.8rem;max-width:24rem;margin:2rem 0}.login input{font:inherit;width:100%;box-sizing:border-box;border-radius:.6rem;border:1px solid #58736e;background:#18272b;color:#fff;padding:.75rem}.name{flex:1;overflow-wrap:anywhere;min-width:9rem}.meta,small{color:#b1c5bf}video,audio{max-width:100%;max-height:55vh;margin:.8rem 0}p:empty{display:none}[hidden]{display:none!important}#picker{max-width:100%}
+progress{width:min(100%,24rem);accent-color:#8be0c2}#moving,#transfers{margin:.9rem 0;padding:.8rem;border:1px solid #45635b;border-radius:.7rem}#transfer-detail{overflow-wrap:anywhere}#moving p{margin-top:0}
 </style><main><header><span class="brand">DEV-NET</span><h1 id="title">Shared folder</h1><p id="detail" class="meta"></p></header><p id="message" role="status">Opening folder…</p><form id="signin" class="login" hidden><label>Password <input id="password" type="password" autocomplete="current-password" required maxlength="256"></label><button type="submit">Sign in</button></form><section id="browser" hidden><p class="actions"><button id="logout" hidden>Sign out</button><button id="updates" hidden>App updates</button></p>
-<section id="release-panel" hidden><h2>App updates</h2><p id="release-info" role="status"></p><p><a id="release-download" hidden></a></p><button id="release-copy" hidden>Copy update page link</button></section><p><button id="up">Up one folder</button> <span id="crumb"></span></p><div id="write" class="actions" hidden><label class="btn">Upload files <input id="picker" type="file" multiple hidden></label><button id="mkdir">New folder</button></div><div id="player"></div><div id="rows"></div><p><button id="more" hidden>Show more</button></p></section></main>
+<section id="release-panel" hidden><h2>App updates</h2><p id="release-info" role="status"></p><p><a id="release-download" hidden></a></p><button id="release-copy" hidden>Copy update page link</button></section><p><button id="up">Up one folder</button> <span id="crumb"></span></p><div id="write" class="actions" hidden><label class="btn">Upload files <input id="picker" type="file" multiple hidden></label><button id="mkdir">New folder</button></div><section id="transfers" hidden><label for="upload-bar" id="upload-label">Upload progress</label><br><progress id="upload-bar" max="100" value="0"></progress><div id="transfer-detail"></div><p role="status" id="transfer-result"></p></section>
+<section id="moving" hidden><p id="move-label"></p><div class="actions"><button id="move-here">Move here</button><button id="cancel-move">Cancel</button></div></section><div id="player"></div><div id="rows"></div><p><button id="more" hidden>Show more</button></p></section></main>
 <script>
 'use strict';
 const $=id=>document.getElementById(id), id=new URL(location.href).searchParams.get('id');
@@ -35,7 +37,9 @@ $('release-copy').onclick=async()=>{
  catch(e){$('release-info').textContent=link}
 };
 let dir='',next=-1,version=0,mode='read';
+let pendingMove=null;
 function promptLogin(message){
+    pendingMove=null;$('moving').hidden=true;$('transfers').hidden=true;
     checkedOnOpen=false;updateRequest++;$('release-panel').hidden=true;version++;dir='';$('rows').replaceChildren();$('player').replaceChildren();$('browser').hidden=true;
     $('title').textContent=roleName;$('detail').textContent=role==='guest'?'Guest videos':'Work media';$('signin').hidden=false;say(message||'');
 }
@@ -54,9 +58,28 @@ function draw(x){
     const file=endpoint('file',{name:x.name,play:1});file.hash='vlc='+x.size;link.href=file;row.append(link);
  }else if(/\.(mp4|webm|mov|m4v|ogv|mp3|m4a|ogg|wav)$/i.test(x.name)){row.append(btn('Play',()=>{const v=document.createElement(/\.(mp3|m4a|ogg|wav)$/i.test(x.name)?'audio':'video');v.controls=true;v.playsInline=true;if(mode==='watch'){v.setAttribute('controlslist','nodownload');v.disablePictureInPicture=true}v.src=endpoint('file',{name:x.name,play:1});$('player').replaceChildren(v);return v.play()}))}
  if(mode!=='watch'){const a=document.createElement('a');a.href=endpoint('file',{name:x.name});a.textContent='Download';a.download=x.name;row.append(a)}
+ if(mode==='write')row.append(btn('Move',()=>{
+   pendingMove={dir,name:x.name};showMove();$('moving').scrollIntoView({block:'nearest'});$('cancel-move').focus()
+ }))
  if(mode==='write')row.append(btn('Delete',async()=>{if(confirm('Delete '+x.name+'?')){await call('remove',{name:x.name},{method:'POST',headers:{'X-Devnet-Write':'1'}});await openFolder(dir)}}))
  }$('rows').append(row)
 }
+function showMove(ready=true){
+ const m=pendingMove;
+ $('moving').hidden=!m||mode!=='write';
+ if(!m)return;
+ $('move-label').textContent='Moving '+m.name+' · Open the destination folder.';
+ $('move-here').disabled=!ready||m.dir===dir;
+}
+$('cancel-move').onclick=()=>{pendingMove=null;showMove()};
+$('move-here').onclick=async()=>{
+ const m=pendingMove;if(!m||m.dir===dir)return;
+ const target=dir;$('move-here').disabled=true;
+ try{
+  await call('move',{dir:m.dir,name:m.name,destination:target},{method:'POST',headers:{'X-Devnet-Write':'1'}});
+  pendingMove=null;showMove();await openFolder(dir);say('Moved '+m.name+' to '+(target||'the shared folder')+'.')
+ }catch(e){showMove();say(e.message)}
+};
 async function checkOnOpen(){
  if(!role || checkedOnOpen)return;
  checkedOnOpen=true;
@@ -68,11 +91,56 @@ async function checkOnOpen(){
   if(request===updateRequest && release.code>installed)checkRelease();
  }catch(e){/* The files view also works while the release is offline. */}
 }
-async function load(skip){const v=version;const page=await call('list',{skip});if(v!==version)return;mode=page.mode;$('write').hidden=mode!=='add'&&mode!=='write';$('signin').hidden=true;$('logout').hidden=!role;$('updates').hidden=!role;checkOnOpen();$('title').textContent=role?roleName:page.name;$('detail').textContent=({read:'Read only',watch:'Watch videos',add:'View and add files',write:'Read & write'}[mode])+' · Expires '+new Date(page.until*1000).toLocaleString();$('browser').hidden=false;$('up').disabled=!dir;$('crumb').textContent=dir||page.name;page.items.forEach(draw);next=page.next;$('more').hidden=next<0;say(!skip&&!page.items.length?'This folder is empty.':'')}
-async function openFolder(p){dir=p;version++;$('rows').replaceChildren();$('player').replaceChildren();await load(0)}
+async function load(skip){const v=version;const page=await call('list',{skip});if(v!==version)return;mode=page.mode;showMove();$('write').hidden=mode!=='add'&&mode!=='write';$('signin').hidden=true;$('logout').hidden=!role;$('updates').hidden=!role;checkOnOpen();$('title').textContent=role?roleName:page.name;$('detail').textContent=({read:'Read only',watch:'Watch videos',add:'View and add files',write:'Read & write'}[mode])+' · Expires '+new Date(page.until*1000).toLocaleString();$('browser').hidden=false;$('up').disabled=!dir;$('crumb').textContent=dir||page.name;page.items.forEach(draw);next=page.next;$('more').hidden=next<0;say(!skip&&!page.items.length?'This folder is empty.':'')}
+async function openFolder(p){dir=p;version++;showMove(false);$('rows').replaceChildren();$('player').replaceChildren();await load(0)}
 $('up').onclick=()=>openFolder(dir.split('/').slice(0,-1).join('/')).catch(e=>say(e.message));$('more').onclick=()=>load(next).catch(e=>say(e.message));
 $('mkdir').onclick=async()=>{try{const name=prompt('Folder name');if(name){await call('mkdir',{name},{method:'POST',headers:{'X-Devnet-Write':'1'}});await openFolder(dir)}}catch(e){say(e.message)}};
-$('picker').onchange=async e=>{const files=[...e.target.files];e.target.value='';try{for(const f of files){say('Uploading '+f.name+'…');const opts={method:'POST',headers:{'X-Devnet-Write':'1'},body:f};try{await call('upload',{name:f.name},opts)}catch(err){if(mode!=='write'||err.status!==409||!confirm('Replace the existing '+f.name+'?'))throw err;await call('upload',{name:f.name,replace:1},opts)}}await openFolder(dir);say('Upload complete.')}catch(err){say(err.message)}};
+function sendFile(file, folder, replace){
+ const bar=$('upload-bar'), detail=$('transfer-detail');
+ const started=performance.now();
+ function progress(sent){
+  const pct=file.size?Math.floor(sent/file.size*100):100;
+  bar.value=pct;
+  const seconds=(performance.now()-started)/1000;
+  const rate=seconds>=1 && sent>0?' · '+size(sent/seconds)+'/s':'';
+  detail.textContent=pct+'% · '+size(sent)+' of '+size(file.size)+rate+(sent===file.size?' · Saving on router…':'');
+ }
+ return new Promise((resolve,reject)=>{
+  const req=new XMLHttpRequest();
+  req.upload.onprogress=e=>progress(e.loaded);
+  req.upload.onload=()=>progress(file.size);
+  req.onload=()=>{
+   if(req.status===200 && req.responseText.trim()==='true'){resolve();return}
+   if(role && req.status===401)promptLogin('Sign in to continue.');
+   reject(new Error(req.responseText.trim()||'Upload failed.'));
+  };
+  req.onerror=req.onabort=()=>reject(new Error('Connection interrupted. Check the folder before retrying.'));
+  req.open('POST',endpoint('upload',{dir:folder,name:file.name,replace:replace?'1':'0'}));
+  req.setRequestHeader('X-Devnet-Write','1');progress(0);req.send(file);
+ })
+}
+$('picker').onchange=async e=>{
+ const picker=e.target,files=[...picker.files],folder=dir;
+ picker.value='';if(!files.length)return;
+ picker.disabled=true;$('transfers').hidden=false;
+ let saved=0;
+ try{
+  for(const [index,file] of files.entries()){
+   $('upload-label').textContent='Uploading '+file.name+(files.length>1?' ('+(index+1)+' of '+files.length+')':'');
+   $('upload-bar').value=0;$('transfer-detail').textContent='Checking filename…';$('transfer-result').textContent='';
+   const target=await call('upload-target',{dir:folder,name:file.name});
+   if(target.exists){
+    if(!target.replaceable)throw Error('Choose a different filename for '+file.name+'.');
+    if(!confirm('Replace the existing '+file.name+'?'))continue;
+   }
+   await sendFile(file,folder,target.exists);saved++;
+  }
+  $('transfer-detail').textContent='';
+  $('upload-label').textContent='Upload finished';$('upload-bar').value=saved?100:0;
+  $('transfer-result').textContent=saved+' of '+files.length+' saved to '+(folder||'the shared folder')+'.';
+ }catch(err){$('transfer-detail').textContent='';$('transfer-result').textContent=err.message+' · '+saved+' of '+files.length+' saved.'}
+ finally{picker.disabled=false;if(dir===folder&&!$('browser').hidden){try{await openFolder(dir)}catch(err){say(err.message)}}}
+};
 $('signin').onsubmit=async e=>{
  e.preventDefault();const field=$('password'),button=e.currentTarget.querySelector('button');button.disabled=true;
  try{await call('login',{}, {method:'POST',headers:{'Content-Type':'application/json','X-Devnet-Login':'1'},body:JSON.stringify({password:field.value})});field.value='';await openFolder('')}

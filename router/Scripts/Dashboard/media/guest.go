@@ -13,6 +13,8 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -21,13 +23,59 @@ import (
 var guestPage []byte
 
 type guest struct {
-	remote bool
-	load   func(string) (Pass, error)
-	folder func(Pass) (*os.Root, error)
-	device uint64
-	slots  chan struct{}
+	remote  bool
+	load    func(string) (Pass, error)
+	folder  func(Pass) (*os.Root, error)
+	device  uint64
+	uploads *uploadPool
 }
 
+// Both listeners share the same card. Reserve only the bytes that active
+// writers still need, leaving room for ordinary router and SMB activity.
+type uploadPool struct {
+	mu     sync.Mutex
+	active map[*uploadWriter]struct{}
+}
+type uploadWriter struct {
+	file      *os.File
+	remaining atomic.Int64
+}
+
+func (u *uploadWriter) Write(b []byte) (int, error) {
+	n, err := u.file.Write(b)
+	u.remaining.Add(-int64(n))
+	return n, err
+}
+func (p *uploadPool) start(f *os.File, length int64) (*uploadWriter, int, string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if len(p.active) >= 3 {
+		return nil, 429, "Three uploads are active. Try again when one finishes."
+	}
+	needed := uint64(length) + (128 << 20)
+	for writer := range p.active {
+		needed += uint64(writer.remaining.Load())
+	}
+	var space syscall.Statfs_t
+	if err := syscall.Fstatfs(int(f.Fd()), &space); err != nil {
+		return nil, 503, "Storage unavailable"
+	}
+	if needed > uint64(space.Bavail)*uint64(space.Bsize) {
+		return nil, 507, "Not enough space for this upload"
+	}
+	writer := &uploadWriter{file: f}
+	writer.remaining.Store(length)
+	if p.active == nil {
+		p.active = make(map[*uploadWriter]struct{})
+	}
+	p.active[writer] = struct{}{}
+	return writer, 0, ""
+}
+func (p *uploadPool) finish(w *uploadWriter) {
+	p.mu.Lock()
+	delete(p.active, w)
+	p.mu.Unlock()
+}
 func respond(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(v)
@@ -163,9 +211,38 @@ func (g guest) content(w http.ResponseWriter, r *http.Request, p Pass, active fu
 		http.ServeContent(w, r, name, fi.ModTime(), stream)
 		return
 	}
+	if op == "upload-target" && r.Method == "GET" {
+		if p.Library == "Apps" || (p.Mode != "write" && p.Mode != "add") {
+			http.Error(w, "Write access required", 403)
+			return
+		}
+		info, err := dir.Lstat(name)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			http.Error(w, "Cannot check filename", 403)
+			return
+		}
+		respond(w, map[string]bool{"exists": err == nil, "replaceable": err == nil && info.Mode().IsRegular() && p.Mode == "write"})
+		return
+	}
 	canAdd := p.Mode == "add" && (op == "mkdir" || (op == "upload" && q.Get("replace") != "1"))
 	if p.Library == "Apps" || !(p.Mode == "write" || canAdd) || r.Method != "POST" || r.Header.Get("X-Devnet-Write") != "1" {
 		http.Error(w, "Write access required", 403)
+		return
+	}
+	if op == "move" {
+		if !q.Has("destination") {
+			http.Error(w, "Choose a destination folder", 400)
+			return
+		}
+		if !active() {
+			http.Error(w, "Access changed", 403)
+			return
+		}
+		if err := moveFile(base, dir, name, q.Get("destination"), g.device); err != nil {
+			http.Error(w, errText(err), 409)
+			return
+		}
+		respond(w, true)
 		return
 	}
 	if op == "mkdir" {
@@ -193,28 +270,9 @@ func (g guest) content(w http.ResponseWriter, r *http.Request, p Pass, active fu
 		http.NotFound(w, r)
 		return
 	}
-	select {
-	case g.slots <- struct{}{}:
-		defer func() { <-g.slots }()
-	default:
-		http.Error(w, "Another upload is in progress", 429)
-		return
-	}
 	length := r.ContentLength
 	if length < 0 || length > 16<<30 {
 		http.Error(w, "File size unavailable or above 16 GiB", 413)
-		return
-	}
-	df, e := dir.Open(".")
-	if e != nil {
-		http.Error(w, "Storage unavailable", 503)
-		return
-	}
-	var space syscall.Statfs_t
-	e = syscall.Fstatfs(int(df.Fd()), &space)
-	df.Close()
-	if e != nil || uint64(length)+(128<<20) > uint64(space.Bavail)*uint64(space.Bsize) {
-		http.Error(w, "Not enough space", 507)
 		return
 	}
 	tmp := ".devnet-upload-" + token(12)
@@ -224,7 +282,14 @@ func (g guest) content(w http.ResponseWriter, r *http.Request, p Pass, active fu
 		return
 	}
 	defer dir.Remove(tmp)
-	n, e := io.CopyN(f, r.Body, length)
+	writer, code, message := g.uploads.start(f, length)
+	if code != 0 {
+		f.Close()
+		http.Error(w, message, code)
+		return
+	}
+	defer g.uploads.finish(writer)
+	n, e := io.CopyN(writer, r.Body, length)
 	if e == nil {
 		e = f.Sync()
 	}
@@ -280,7 +345,7 @@ func (f *checkedFile) Read(buf []byte) (int, error) {
 const runDir = "/var/run/devnet-media"
 
 func serve() error {
-	slots := make(chan struct{}, 1)
+	uploads := &uploadPool{}
 	errs := make(chan error, 2)
 	for _, scope := range []string{"nearby", "guest"} {
 		sock := path.Join(runDir, scope+".sock")
@@ -300,7 +365,7 @@ func serve() error {
 		if e = os.Chmod(sock, 0600); e != nil {
 			return e
 		}
-		g := guest{scope == "guest", readPass, passDir, card, slots}
+		g := guest{scope == "guest", readPass, passDir, card, uploads}
 		mux := http.NewServeMux()
 		mux.Handle("/", g)
 		mux.Handle("/media/", newMediaLogins(g, "/etc/devnet-media"))

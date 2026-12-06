@@ -403,7 +403,7 @@ const errors = {
 return view.extend({
     handleSave: null, handleSaveApply: null, handleReset: null,
     load: function() {
-        return request.get(L.resource('wilko-dashboard/panel.html') + '?v=media1').then(function(r) {
+        return request.get(L.resource('wilko-dashboard/panel.html') + '?v=media2').then(function(r) {
             if (!r.ok) throw new Error('Could not load the SmartWAN dashboard.');
             return r.text();
         });
@@ -412,7 +412,7 @@ return view.extend({
         const host = E('div');
         // Trusted static markup installed with the view. Live fields use textContent.
         host.innerHTML = template;
-        host.prepend(E('link', { rel: 'stylesheet', href: L.resource('wilko-dashboard/panel.css') + '?v=media1' }));
+        host.prepend(E('link', { rel: 'stylesheet', href: L.resource('wilko-dashboard/panel.css') + '?v=media2' }));
         const el = id => host.querySelector('#sw-' + id);
         function openNetwork() {
             const share = el('share'), vpn = el('vpn'), note = el('note');

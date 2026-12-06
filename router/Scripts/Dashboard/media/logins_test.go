@@ -27,7 +27,7 @@ func TestMediaRoleBoundaries(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	g := guest{device: device, slots: make(chan struct{}, 1), folder: func(p Pass) (*os.Root, error) {
+	g := guest{device: device, uploads: &uploadPool{}, folder: func(p Pass) (*os.Root, error) {
 		if p.FolderInode != ino {
 			return nil, os.ErrPermission
 		}
