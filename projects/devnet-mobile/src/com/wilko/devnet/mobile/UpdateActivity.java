@@ -1,6 +1,7 @@
 package com.wilko.devnet.mobile;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
@@ -11,13 +12,16 @@ import android.os.Bundle;
 import android.provider.Settings;
 import android.webkit.CookieManager;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.URL;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import org.json.JSONObject;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
@@ -32,6 +36,7 @@ public final class UpdateActivity extends Activity {
     private Button install;
     private File verified;
     private String digest;
+    private boolean privateUpdates;
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -58,12 +63,82 @@ public final class UpdateActivity extends Activity {
         setContentView(panel);
         String role = getIntent().getStringExtra("role");
         digest = getIntent().getStringExtra("digest");
-        if (!("guest".equals(role) || "studio".equals(role)) || digest == null || !digest.matches("[0-9a-f]{64}")) {
+        if (!("guest".equals(role) || "studio".equals(role))) { finish(); return; }
+        privateUpdates = getIntent().getBooleanExtra("private_updates", false);
+        if (privateUpdates) {
+            String cookie = CookieManager.getInstance().getCookie(SharedMediaActivity.libraryUrl(role));
+            new Thread(() -> privateRelease(role, cookie, null), "devnet-private-update").start();
+            return;
+        }
+        if (digest == null || !digest.matches("[0-9a-f]{64}")) {
             status.setText("Check for updates again."); return;
         }
         String library = SharedMediaActivity.libraryUrl(role);
         String cookie = CookieManager.getInstance().getCookie(library);
         new Thread(() -> prepare(library, cookie), "devnet-app-update").start();
+    }
+
+    private void askForLogin(String role, boolean retry) {
+        if (isFinishing() || isDestroyed()) return;
+        EditText password = new EditText(this);
+        password.setSingleLine(true);
+        password.setInputType(android.text.InputType.TYPE_CLASS_TEXT |
+                android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        String name = "guest".equals(role) ? "Guest" : "DEV-MAN STUDIO";
+        new AlertDialog.Builder(this).setTitle(name + " media password")
+                .setMessage(retry ? "Check the password and try again." : "Sign in to download the update.")
+                .setView(password).setNegativeButton("Cancel", (d, b) -> finish())
+                .setPositiveButton("Sign in", (d, b) -> {
+                    String value = password.getText().toString();
+                    password.setText("");
+                    new Thread(() -> privateRelease(role, null, value), "devnet-private-login").start();
+                }).show();
+    }
+
+    private void privateRelease(String role, String cookie, String password) {
+        String library = SharedRouter.updateUrl(role);
+        HttpsURLConnection connection = null;
+        try {
+            connection = SharedRouter.connect(library + "&op=app-version");
+            JSONObject latest = SharedRouter.json(connection);
+            if (latest.getInt("code") <= UpdateAlerts.installed(this)) {
+                runOnUiThread(() -> status.setText("Your DEV-NET app is up to date."));
+                return;
+            }
+            connection.disconnect();
+            if (password != null) {
+                connection = SharedRouter.connect(library + "&op=login");
+                connection.setRequestMethod("POST");
+                connection.setDoOutput(true);
+                connection.setRequestProperty("X-Devnet-Login", "1");
+                connection.setRequestProperty("Content-Type", "application/json");
+                byte[] payload = new JSONObject().put("password", password).toString().getBytes(StandardCharsets.UTF_8);
+                connection.setFixedLengthStreamingMode(payload.length);
+                try (OutputStream out = connection.getOutputStream()) { out.write(payload); }
+                int code = connection.getResponseCode();
+                if (code == 401) { runOnUiThread(() -> askForLogin(role, true)); return; }
+                if (code != 200) throw new IOException("Media sign-in is unavailable. Try again later.");
+                String session = connection.getHeaderField("Set-Cookie");
+                if (session == null || !session.startsWith("devnet_media_" + role + "="))
+                    throw new IOException("No media session received.");
+                cookie = session.split(";", 2)[0];
+                connection.disconnect();
+            }
+            connection = SharedRouter.connect(library + "&op=app-release");
+            if (cookie != null) connection.setRequestProperty("Cookie", cookie);
+            if (connection.getResponseCode() == 401) {
+                runOnUiThread(() -> askForLogin(role, false));
+                return;
+            }
+            digest = SharedRouter.json(connection).getString("sha256");
+            if (!digest.matches("[0-9a-f]{64}")) throw new IOException("Invalid release digest.");
+            connection.disconnect();
+            prepare(library, cookie);
+        } catch (Exception e) {
+            runOnUiThread(() -> status.setText("Could not check the private release. Check Tailscale and try again."));
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
     }
 
     @SuppressWarnings("deprecation")
@@ -79,7 +154,7 @@ public final class UpdateActivity extends Activity {
                 Uri url = Uri.parse(library).buildUpon().appendQueryParameter("op", "file")
                         .appendQueryParameter("release", "android").appendQueryParameter("name", "DEV-NET-latest.apk")
                         .appendQueryParameter("sha256", digest).build();
-                connection = (HttpsURLConnection) new URL(url.toString()).openConnection();
+                connection = SharedRouter.connect(url.toString());
                 connection.setInstanceFollowRedirects(false);
                 connection.setConnectTimeout(15000);
                 connection.setReadTimeout(30000);

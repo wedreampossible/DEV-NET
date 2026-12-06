@@ -72,6 +72,13 @@ public final class MainActivity extends Activity {
         getWindow().setStatusBarColor(BACKGROUND);
         getWindow().setNavigationBarColor(BACKGROUND);
         preferences = getSharedPreferences("devnet", MODE_PRIVATE);
+        if (!preferences.getBoolean("shared_router_setup", false)) {
+            if (dashboardUrl().isEmpty() || (SharedRouter.DASHBOARD.equals(dashboardUrl())
+                    && !preferences.contains(CERT_DIGEST))) {
+                useSharedRouter();
+            }
+            preferences.edit().putBoolean("shared_router_setup", true).apply();
+        }
         alerts = getSharedPreferences(UpdateAlerts.PREFS, MODE_PRIVATE);
         UpdateAlerts.prepare(this);
         diagnosticResult = saved == null ? null : saved.getString("diagnostic");
@@ -211,6 +218,11 @@ public final class MainActivity extends Activity {
     }
 
     private void openUpdates(String role) {
+        if (alerts.getBoolean("private_updates", false)) {
+            startActivity(new Intent(this, UpdateActivity.class).putExtra("role", role)
+                    .putExtra("private_updates", true));
+            return;
+        }
         startActivity(new Intent(this, SharedMediaActivity.class)
                 .putExtra("library", role).putExtra("updates", true));
     }
@@ -221,7 +233,7 @@ public final class MainActivity extends Activity {
                 "Dashboard host · " + DashboardUrl.parse(url).getHost(), 17, MUTED);
         if (url.isEmpty()) {
             addButton(page, "Connect to the shared DEV-NET router", () -> {
-                preferences.edit().putString(URL_KEY, "https://100.110.245.99:8443/smartwan/").apply();
+                useSharedRouter();
                 show(Section.DASHBOARD);
                 HubLinks.open(this, false, "");
             });
@@ -389,6 +401,11 @@ public final class MainActivity extends Activity {
         } finally {
             if (connection != null) connection.disconnect();
         }
+    }
+
+    private void useSharedRouter() {
+        preferences.edit().putString(URL_KEY, SharedRouter.DASHBOARD)
+                .putString(CERT_ORIGIN, SharedRouter.ORIGIN).putString(CERT_DIGEST, SharedRouter.PIN).apply();
     }
 
     private String dashboardUrl() {

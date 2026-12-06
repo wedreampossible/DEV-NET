@@ -8,3 +8,5 @@ The laptop's WILKO-SmartWAN workspace holds the device-specific operations recor
 
 Distribute Android releases through App updates and the single DEV-NET-latest.apk on the router microSD. WILKO has retired email distribution. Increment the Android version code for each release and verify the new APK is available on the router before announcing it.
 If the signing tablet cannot reach its publisher, retry the same APK from the wired owner laptop with `python3 tools/publish-mobile.py --wired PATH_TO_APK`. This checks the latest shared mobile build receipt and publishes through the router’s normal atomic replacement.
+
+Test new Android revisions on the connected Galaxy Tab S8 Ultra and mirror the session with scrcpy. Use its authorized ADB connection for repeatable interactions, check the changed behavior on the physical device, and distinguish tablet results from OnePlus or Pixel results.
