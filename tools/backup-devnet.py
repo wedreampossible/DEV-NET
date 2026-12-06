@@ -69,7 +69,7 @@ def include_builds(out, kits, with_router=False):
             if t != "mobile" or not with_router:
                 raise ValueError(f"Copy {filename} matching {receipt.name} into Downloads, or choose the wired backup for a published APK")
             pinned = runpy.run_path(str(ROOT / "router/Scripts/smb-deploy-wired.py"))["pinned_ssh"]
-            with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
+            with tempfile.TemporaryDirectory(prefix="devnet-ssh-", dir="/tmp") as tmp:
                 ssh = pinned(Path(tmp))
                 with (out / filename).open("wb") as apk:
                     run(ssh + ["cat /mnt/nas/DEV-NET-Apps/DEV-NET-latest.apk"], stdout=apk)
@@ -85,9 +85,9 @@ def include_builds(out, kits, with_router=False):
 
 def capture_router(out):
     pinned = runpy.run_path(str(ROOT / "router/Scripts/smb-deploy-wired.py"))["pinned_ssh"]
-    with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
+    with tempfile.TemporaryDirectory(dir=out.parent) as tmp, tempfile.TemporaryDirectory(prefix="devnet-ssh-", dir="/tmp") as trust:
         work = Path(tmp)
-        ssh = pinned(work)
+        ssh = pinned(Path(trust))
         def read(cmd):
             return sp.check_output(ssh + ['set -eu; test "$(cat /tmp/sysinfo/board_name)" = glinet,gl-axt1800; ' + cmd])
         def layout():
