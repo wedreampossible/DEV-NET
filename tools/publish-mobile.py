@@ -14,8 +14,8 @@ def publish_mobile(apk, config):
     if not re.fullmatch(r"[0-9a-f]{64}", signer):
         raise ValueError("Invalid publishing certificate fingerprint")
     verified = subprocess.check_output(["apksigner", "verify", "--print-certs", str(apk)], text=True)
-    actual = re.findall(r"^Signer #\d+ certificate SHA-256 digest: (\w+)$", verified, re.M)
-    if [s.lower() for s in actual] != [signer]:
+    actual = re.findall(r"^(?:Signer #\d+|V[\d.]+ Signer:) certificate SHA-256 digest: ([a-fA-F0-9]{64})$", verified, re.M)
+    if {s.lower() for s in actual} != {signer}:
         raise ValueError("APK was not signed by the enrolled DEV-NET certificate")
     with apk.open("rb") as src:
         size = apk.stat().st_size
