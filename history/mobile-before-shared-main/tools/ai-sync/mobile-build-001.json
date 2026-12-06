@@ -1,0 +1,48 @@
+{
+  "checkpoint_id": "2c5e5121-7509-4e86-91a1-701593aee89f",
+  "timestamp_utc": "2026-12-06T00:48:12Z",
+  "device": "mobile",
+  "task": "DEVNET MOBILE BUILD 001 acceptance report for SAM AI",
+  "completed_work": [
+    "Built WILKO DevNet Mobile on the Galaxy Tab S8 Ultra in native Termux on Android 15 ARM64.",
+    "Implemented native Java dashboard navigation, configurable URL storage, browser handoff, and HTTPS diagnostics.",
+    "Packaged the app as com.wilko.devnet.mobile with version code 1, minimum API 26, and target API 34.",
+    "Created project controls, the reproducible build script, and the first local Git checkpoint. No packages were installed.",
+    "Verified the debug APK with a separate development signer. Owner approval is required in the package installer."
+  ],
+  "files_changed": [
+    ".gitignore",
+    "AGENTS.md",
+    "PROJECT-STATE.md",
+    "ROADMAP.md",
+    "CHANGELOG.md",
+    "projects/devnet-mobile/AndroidManifest.xml",
+    "projects/devnet-mobile/README.md",
+    "projects/devnet-mobile/build.sh",
+    "projects/devnet-mobile/src/com/wilko/devnet/mobile/DashboardUrl.java",
+    "projects/devnet-mobile/src/com/wilko/devnet/mobile/MainActivity.java",
+    "reports/devnet-mobile-build-001.md"
+  ],
+  "build_results": "Termux API 28 Java stubs and Android 15 API 35 framework resources supported a complete build with Java 21, AAPT2 Android 16 r4, D8, Zipalign, and ApkSigner. The initial signing filesystem error was resolved with a file lock and move.",
+  "apk": {
+    "version": "0.1.0",
+    "sha256": "43707602d52e286c28d5adf7e640352a4fa0fa4f23fcf903d63efe28829a0c52",
+    "filename": "wilko-devnet-mobile-0.1.0-debug.apk",
+    "size_bytes": 16787
+  },
+  "test_results": [
+    "APK metadata, ZIP integrity, and 4-byte alignment passed.",
+    "ApkSigner verified v2 and v3 signatures with one RSA-2048 development signer.",
+    "Two final builds with identical inputs and signer produced the same APK SHA-256.",
+    "Eleven JVM URL validation cases passed.",
+    "Git ignore checks passed for local runtime data and build outputs.",
+    "Web probes timed out and ADB listed no connected device."
+  ],
+  "unresolved_issues": [
+    "Dashboard landing page is unverified. The app ships with the URL unset.",
+    "Installation and on-device layout, settings persistence, browser handoff, and live diagnostics remain untested.",
+    "NAS Files, Media, Devices, Development, and AI Workspace are marked Planned."
+  ],
+  "next_action": "Confirm the canonical dashboard URL. Obtain owner approval in the Android package installer, then run the portrait and landscape device smoke test.",
+  "git_commit": "2fa058e1217bbc8e03373a5c396eafd171c94a7a"
+}
