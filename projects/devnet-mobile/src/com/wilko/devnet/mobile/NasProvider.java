@@ -32,10 +32,26 @@ public final class NasProvider extends ContentProvider {
     }
 
     static String mime(Uri uri) {
-        String name = uri.getLastPathSegment();
+        return mime(uri.getLastPathSegment());
+    }
+
+    static String mime(String name) {
         int dot = name == null ? -1 : name.lastIndexOf('.');
         String ext = dot < 0 ? "" : name.substring(dot + 1).toLowerCase(Locale.ROOT);
         String type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+        if (type != null && type.startsWith("video/")) return type;
+        switch (ext) {
+            case "mkv": return "video/x-matroska";
+            case "m4v": case "mp4": return "video/mp4";
+            case "avi": return "video/x-msvideo";
+            case "ts": case "mts": case "m2ts": return "video/mp2t";
+            case "vob": case "mpg": case "mpeg": return "video/mpeg";
+            case "mov": return "video/quicktime";
+            case "webm": return "video/webm";
+            case "wmv": return "video/x-ms-wmv";
+            case "flv": return "video/x-flv";
+            default: break;
+        }
         if (type != null) return type;
         return ext.equals("md") ? "text/plain" : "application/octet-stream";
     }

@@ -94,9 +94,9 @@ public final class MainActivity extends Activity {
     }
 
     private void show(Section section) {
-        if (section == Section.NAS) {
+        if (section == Section.NAS || section == Section.MEDIA) {
             if (page == null) show(Section.DASHBOARD);
-            startActivity(new Intent(this, NasActivity.class));
+            startActivity(new Intent(this, section == Section.MEDIA ? MediaActivity.class : NasActivity.class));
             return;
         }
         current = section;
@@ -132,9 +132,6 @@ public final class MainActivity extends Activity {
             case DIAGNOSTICS:
                 showDiagnostics();
                 break;
-            case MEDIA:
-                addText(page, "Planned · Media browsing and playback", 17, MUTED);
-                break;
             case DEVICES:
                 addText(page, "Planned · Device inventory and status", 17, MUTED);
                 break;
@@ -169,7 +166,7 @@ public final class MainActivity extends Activity {
         LinearLayout row = null;
         for (int i = 0; i < links.length; i++) {
             Section link = links[i];
-            String label = i < 3 ? link.label : link.label + " · Planned";
+            String label = i < 4 ? link.label : link.label + " · Planned";
             if (!wide) {
                 addButton(page, label, () -> show(link));
                 continue;
