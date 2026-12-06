@@ -28,6 +28,7 @@ public final class DeviceTrafficActivity extends Activity {
     private DeviceReader reader;
     private String mac, address, token;
     private TrafficGraph graph;
+    private RecentConnectionsView recent;
     private TextView down, up, notice, serviceStatus;
     private ArrayAdapter<DeviceTraffic.Endpoint> adapter;
 
@@ -61,6 +62,8 @@ public final class DeviceTrafficActivity extends Activity {
         graph = new TrafficGraph(this, traffic.history);
         head.addView(graph, new LinearLayout.LayoutParams(-1, dp(155)));
         notice = text(head, "", 14);
+        recent = new RecentConnectionsView(this, reader, token, mac);
+        head.addView(recent);
         text(head, "Websites and services", 20).setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         serviceStatus = text(head, "", 14);
         list.addHeaderView(head, null, false);
@@ -106,16 +109,19 @@ public final class DeviceTrafficActivity extends Activity {
         if (graph == null || isFinishing()) return;
         clear("Waiting for the first router sample…");
         fetch();
+        recent.start();
     }
 
     @Override protected void onPause() {
         generation++;
+        if (recent != null) recent.stop();
         handler.removeCallbacks(poll);
         if (pending != null) pending.cancel(true);
         super.onPause();
     }
 
     @Override protected void onDestroy() {
+        if (recent != null) recent.close();
         worker.shutdownNow();
         super.onDestroy();
     }
