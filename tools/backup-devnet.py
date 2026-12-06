@@ -39,7 +39,7 @@ def latest_receipt(target):
     raise ValueError(f"No successful shared {target} build receipt")
 
 
-def include_builds(out, kits, with_router=False):
+def include_source(out):
     run(["git", "bundle", "create", str(out / "source.bundle"), "--all"], cwd=ROOT)
     run(["git", "bundle", "verify", str(out / "source.bundle")], cwd=ROOT, capture_output=True)
     # Capture unfinished work too. A local private backup never publishes a file.
@@ -48,9 +48,14 @@ def include_builds(out, kits, with_router=False):
     run(["tar", "--zstd", "-cf", out / "working-tree.tar.zst", "--null", "-T", "-"], cwd=ROOT,
         input=b"\0".join(files) + b"\0")
     run(["tar", "--zstd", "-df", out / "working-tree.tar.zst"], cwd=ROOT)
+
+
+def include_builds(out, kits, with_router=False):
+    include_source(out)
     for t in ("router", "mobile"):
         receipt, filename, expected = latest_receipt(t)
-        candidates = [ROOT / "router/build" / filename, ROOT / "projects/devnet-mobile/build" / filename]
+        candidates = [ROOT / "router/build" / filename, ROOT / "projects/devnet-mobile/build" / filename,
+                      Path.home() / ".local/state/devnet-build-artifacts" / expected]
         # A mobile build may have been published on the Samsung. Reuse only bytes
         # matching its shared build receipt from a local installer or prior backup.
         if t == "mobile":
@@ -59,6 +64,7 @@ def include_builds(out, kits, with_router=False):
                 candidates.extend(kit.glob("*.apk"))
             candidates.extend((OPS / "Backups").glob("DEV-NET-*/owner-recovery/*.apk"))
             candidates.extend(DEFAULT.glob("*/devnet-mobile-*.apk"))
+            candidates.extend((DEFAULT / "Automatic").glob("*/" + filename))
         for path in candidates:
             if path.is_file() and sha(path) == expected:
                 shutil.copyfile(path, out / filename)
@@ -76,6 +82,10 @@ def include_builds(out, kits, with_router=False):
             if sha(out / filename) != expected:
                 raise ValueError("The published APK differs from the laptop’s latest shared build receipt")
         shutil.copyfile(receipt, out / receipt.name)
+    include_kits(out, kits)
+
+
+def include_kits(out, kits):
     for i, kit in enumerate(kits):
         run(["sha256sum", "--quiet", "-c", "SHA256SUMS"], cwd=kit)
         dest = out / f"flash-kit-{i+1}"
@@ -136,6 +146,12 @@ def capture_router(out):
         run(["tar", *flags, "-df", tar], cwd=trees)
 
 
+def seal(out):
+    lines = [sha(p)+"  "+str(p.relative_to(out)) for p in sorted(out.rglob("*")) if p.is_file()]
+    (out / "SHA256SUMS").write_text("\n".join(lines)+"\n")
+    run(["sha256sum", "--quiet", "-c", "SHA256SUMS"], cwd=out)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--with-router", action="store_true", help="also capture the original wired reference router and NAS")
@@ -187,9 +203,7 @@ def main():
                    "Extract with GNU tar --acls --xattrs --xattrs-include='*' --same-permissions on Linux and use "
                    "rsync -aHAX --numeric-ids --fake-super from that sender to a privileged offline recovery receiver. "
                    "See the original owner-recovery/RESTORE.md for the reference unit procedure.\n" if args.with_router else ""))
-            lines = [sha(p)+"  "+str(p.relative_to(out)) for p in sorted(out.rglob("*")) if p.is_file()]
-            (out / "SHA256SUMS").write_text("\n".join(lines)+"\n")
-            run(["sha256sum", "--quiet", "-c", "SHA256SUMS"], cwd=out)
+            seal(out)
             target = dest / (datetime.now().strftime("%Y-%m-%d_%H-%M-%S_%f") + ("_router-and-build" if args.with_router else "_build"))
             out.rename(target)
     print("Verified backup saved to", target, flush=True)

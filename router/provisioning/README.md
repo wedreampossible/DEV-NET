@@ -8,6 +8,12 @@ On the owner’s Xubuntu laptop, double-click **DEV-NET Setup**. Choose the corr
 
 ## Back up and restore a build
 
+Successful builds now get their own verified laptop snapshot in `~/WILKO-SmartWAN/Backups/Build snapshots/Automatic/`. The date and ID match the build receipt. Each folder includes the triggering binary, its exact committed source, Git history, the laptop working tree and the enrolled flash kit. It also includes the most recent available companion build. Automatic backups use the build-only option. The manual shortcut can still include the wired router and NAS.
+
+A laptop build wakes the collector. While Xubuntu’s user services are running, a two-minute timer looks for Android receipts and retries missed builds. On the enrolled Samsung, the file `~/.config/devnet-build-backup/retain` enables artifact retention. Termux keeps each successful APK privately by its SHA-256 so newer builds can reuse the same output name. For Android the laptop can read the enrolled Samsung over authorized ADB, the matching published APK from the wired router, or a verified local copy. A missing artifact waits for a later retry. No backup or signing key is uploaded to GitHub.
+
+The laptop service is installed with `python3 tools/auto-backup.py install --tablet-serial SERIAL`. Reinstalling keeps the original starting point. Check `systemctl --user status devnet-build-backup.timer` for scheduling and `journalctl --user -u devnet-build-backup.service -n 20` for saved or pending builds. Use `systemctl --user disable --now devnet-build-backup.timer` and remove the laptop’s `~/.config/devnet-build-backup/config.json` to turn off both polling and build-triggered wake-ups. Snapshot files stay in their dated folders.
+
 Double-click **Back Up DEV-NET** and press Enter to save the source, uncommitted project files, tested ARM64 bundle, signed APK, build receipts, custom firmware and offline rebuild inputs. Completed snapshots appear under `~/WILKO-SmartWAN/Backups/Build snapshots/`. The optional second menu choice also captures the wired reference router and NAS. That private snapshot contains account keys and media.
 
 Use `python3 tools/backup-devnet.py --destination "/path/to/backup-drive/DEV-NET"` for an independent disk. Open a dated backup and run `sha256sum --quiet -c SHA256SUMS`. Its RESTORE.txt explains how to recover the source and reopen the wizard. To reinstall both shortcuts from a recovered checkout, run `python3 tools/install-build-shortcuts.py "/path/to/flash-kit-1"`.
