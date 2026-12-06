@@ -1,11 +1,8 @@
 package com.wilko.devnet.mobile;
 
 import android.app.Activity;
-import android.content.ActivityNotFoundException;
-import android.content.ClipData;
 import android.content.Intent;
 import android.graphics.Typeface;
-import android.net.Uri;
 import android.os.Bundle;
 import android.text.InputType;
 import android.text.format.Formatter;
@@ -17,7 +14,6 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
-import android.widget.Toast;
 import com.hierynomus.mssmb2.SMBApiException;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,6 +21,11 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class NasActivity extends Activity {
+    static final String PICK_FOLDER = "pick_folder";
+    static final String RESULT_PATH = "selected_path";
+    static final String RESULT_ACCOUNT = "selected_account";
+    private boolean picking;
+
     private final ArrayList<String> path = new ArrayList<>();
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private LinearLayout page;
@@ -34,6 +35,7 @@ public final class NasActivity extends Activity {
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
+        picking = getIntent().getBooleanExtra(PICK_FOLDER, false);
         host = NasLogin.host(this);
         if (saved != null && host.equals(saved.getString("host")) && saved.getStringArrayList("path") != null) {
             path.addAll(saved.getStringArrayList("path"));
@@ -95,11 +97,11 @@ public final class NasActivity extends Activity {
         page.setBackgroundColor(0xff0c1423);
         page.setFocusableInTouchMode(true);
         setContentView(page);
-        label("NAS Files", 28).setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        label(picking ? "Choose movie folder" : "NAS Files", 28).setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         label(path.isEmpty() ? "WILKO" : "WILKO / " + String.join(" / ", path), 17);
         LinearLayout row = new LinearLayout(this);
         page.addView(row);
-        button(row, path.isEmpty() ? "Dashboard" : "Up", this::onBackPressed);
+        button(row, path.isEmpty() ? (picking ? "Cancel" : "Dashboard") : "Up", this::onBackPressed);
         if (login != null) {
             button(row, "Refresh", () -> browse(login, false));
             button(row, "Sign out", () -> {
@@ -163,7 +165,18 @@ public final class NasActivity extends Activity {
 
     private void showFiles(List<NasClient.Entry> files) {
         heading();
-        if (files.isEmpty()) { label("This folder is empty.", 16); return; }
+        if (picking) {
+            button(page, "Use this folder", () -> {
+                setResult(RESULT_OK, new Intent().putStringArrayListExtra(RESULT_PATH, new ArrayList<>(path))
+                        .putExtra(RESULT_ACCOUNT, login.id));
+                finish();
+            });
+            files.removeIf(item -> !item.folder);
+        }
+        if (files.isEmpty()) {
+            label(picking ? "No subfolders." : "This folder is empty.", 16);
+            return;
+        }
         ListView list = new ListView(this);
         page.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
         list.setAdapter(new ArrayAdapter<NasClient.Entry>(this, android.R.layout.simple_list_item_2, android.R.id.text1, files) {
@@ -178,19 +191,7 @@ public final class NasActivity extends Activity {
         list.setOnItemClickListener((parent, view, index, id) -> {
             NasClient.Entry item = files.get(index);
             if (item.folder) { path.add(item.name); browse(login, false); return; }
-            Uri file = NasProvider.uri(login, path, item);
-            Intent open = new Intent(Intent.ACTION_VIEW).setDataAndType(file, NasProvider.mime(file));
-            open.setClipData(ClipData.newRawUri(item.name, file));
-            open.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            startForegroundService(new Intent(this, NasTransferService.class));
-            if (NasProvider.mime(file).startsWith("video/")) {
-                try {
-                    startActivity(new Intent(open).setPackage("org.videolan.vlc"));
-                    return;
-                } catch (ActivityNotFoundException ignored) { /* Use the installed video viewers. */ }
-            }
-            try { startActivity(open); }
-            catch (ActivityNotFoundException e) { Toast.makeText(this, "Install a viewer for this file type.", Toast.LENGTH_LONG).show(); }
+            NasViewer.open(this, login, path, item, false);
         });
     }
 }
