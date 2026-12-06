@@ -281,6 +281,13 @@ func localGuest(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, ep.String(), http.StatusTemporaryRedirect)
 }
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == "configure-login" {
+		if err := configureLogin(os.Args[2]); err != nil {
+			os.Stderr.WriteString(err.Error() + "\n")
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) == 2 && os.Args[1] == "lan-proxy" {
 		if lanProxy() != nil {
 			os.Exit(1)
