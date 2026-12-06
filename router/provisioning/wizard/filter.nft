@@ -1,0 +1,6 @@
+chain devnet_spare_input {
+    type filter hook input priority -15; policy accept;
+    tcp dport 139 drop
+    iifname != { "br-lan", "tailscale0" } tcp dport { 445, 9443 } drop
+    iifname != "tailscale0" tcp dport 22000 drop
+}

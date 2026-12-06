@@ -7,6 +7,7 @@ DEV-NET combines an OpenWrt dashboard for the GL-AXT1800 with a native Android c
 | Router dashboard | [LuCI interface, telemetry, and speed tests](router/Scripts/Dashboard/) |
 | Router networking | [Uplink selection and automatic balancing](router/Scripts/SmartWAN/) |
 | File sharing and storage | [SMB services](router/Scripts/SMB/) and [Extroot setup](router/Scripts/EXTROOT-ACTIVATE/) |
+| Back up a build | Double-click **Back Up DEV-NET** on the owner laptop or run `python3 tools/backup-devnet.py`. [Backup and restore](router/provisioning/README.md#back-up-and-restore-a-build) |
 | A second Slate AX | [Firmware preparation and two-router STUDIO pilot](router/provisioning/README.md) |
 | Android companion | [Build and install in Termux](projects/devnet-mobile/README.md) |
 | Tablet progress | [Build 001 verification](reports/devnet-mobile-build-001.md) and [machine-readable checkpoint](checkpoints/mobile/2c5e5121-7509-4e86-91a1-701593aee89f.json) |

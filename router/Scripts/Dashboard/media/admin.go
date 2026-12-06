@@ -348,6 +348,39 @@ func localGuest(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, ep.String(), http.StatusTemporaryRedirect)
 }
 func main() {
+	if len(os.Args) > 1 {
+		var e error
+		switch os.Args[1] {
+		case "unit-account":
+			if len(os.Args) != 4 {
+				os.Exit(2)
+			}
+			e = unitAccount(os.Args[2], os.Args[3])
+		case "unit-fingerprint":
+			if len(os.Args) != 3 {
+				os.Exit(2)
+			}
+			e = unitFingerprint(os.Args[2])
+		case "unit-cert":
+			if len(os.Args) != 3 {
+				os.Exit(2)
+			}
+			e = unitCert(os.Args[2])
+		case "unit-web":
+			if len(os.Args) != 5 {
+				os.Exit(2)
+			}
+			e = unitWeb(os.Args[2], os.Args[3], os.Args[4])
+		default:
+			goto standard
+		}
+		if e != nil {
+			os.Stderr.WriteString(e.Error() + "\n")
+			os.Exit(1)
+		}
+		return
+	}
+standard:
 	if len(os.Args) == 4 && os.Args[1] == "check-publish" {
 		if err := checkPublish(os.Args[2], os.Args[3]); err != nil {
 			os.Stderr.WriteString(err.Error() + "\n")
