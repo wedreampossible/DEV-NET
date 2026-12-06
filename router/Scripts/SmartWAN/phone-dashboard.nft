@@ -1,0 +1,4 @@
+chain wilko_phone_dashboard {
+    type nat hook prerouting priority -101; policy accept;
+    iifname "tailscale0" ip saddr 100.118.6.33 ip daddr 100.110.245.99 tcp dport 8443 counter dnat ip to 100.110.245.99:443
+}

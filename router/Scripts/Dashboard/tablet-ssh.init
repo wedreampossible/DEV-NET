@@ -1,0 +1,10 @@
+#!/bin/sh /etc/rc.common
+USE_PROCD=1
+START=99
+start_service() {
+    [ -s /etc/devnet-tablet-ssh/authorized_keys ] || return 1
+    procd_open_instance
+    procd_set_param command /usr/sbin/dropbear -F -E -s -g -j -k -D /etc/devnet-tablet-ssh -p 100.110.245.99:2222 -l tailscale0 -P /var/run/dropbear.devnet-tablet.pid
+    procd_set_param respawn 3600 10 0
+    procd_close_instance
+}

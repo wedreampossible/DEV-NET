@@ -1,0 +1,5 @@
+# Included inside inet fw4. Match by name so unplug/replug can change the ifindex.
+chain wilko_tether_ttl {
+    type filter hook postrouting priority -149; policy accept;
+    oifname "usb0" meta nfproto ipv4 counter ip ttl set 64
+}

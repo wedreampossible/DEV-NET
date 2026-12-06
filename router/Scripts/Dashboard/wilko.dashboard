@@ -1,0 +1,159 @@
+#!/bin/sh
+# rpcd executable plugin. Every write method has a fixed name and no arguments.
+set -eu
+export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
+umask 077
+assets=/usr/share/wilko-dashboard
+gate=/etc/nftables.d/39-wilko-dashboard-pause.nft
+guard=/usr/libexec/wilko-smb-guard
+smb=/etc/init.d/ksmbd
+chain=wilko_cell_pause
+
+listener() {
+    awk '$4=="0A" && $2~/:01BD$/{ok=1} END{exit !ok}' /proc/net/tcp /proc/net/tcp6
+}
+sharing() { pidof ksmbd.mountd >/dev/null && listener; }
+shields() { tailscale debug prefs 2>/dev/null | jsonfilter -e '@.ShieldsUp' 2>/dev/null; }
+paused() { nft -n list chain inet fw4 "$chain" 2>/dev/null | grep -q 'tcp dport 445 .*drop'; }
+ipv4_default() { ip -4 route show table main default dev "$1" 2>/dev/null | grep '^default via ' | grep -vq linkdown; }
+free_kib() { df -Pk "$1" | awk 'NR==2{print $4}'; }
+
+status() {
+    # jshn initializes its namespaced variables lazily.
+    set +u
+    . /usr/share/libubox/jshn.sh
+    mode=unknown; home=-1; usb=-1
+    h=0; u=0
+    if ipv4_default phy0-sta0; then h=1; fi
+    if ipv4_default usb0; then u=1; fi
+    plan=/var/run/wilko-balance/current
+    active=''
+    if [ -r "$plan" ]; then read -r unused active unused1 unused2 < "$plan" || active=''; fi
+    case "$active:$h:$u" in
+        balanced:1:1)
+            n=$(awk '/^NFT .*numgen inc mod 100/ {sub(/^.*mod 100 \{ /,""); sub(/ \}.*/,"");print split($0,a,",")}' "$plan")
+            case "$n" in ''|*[!0-9]*) : ;; *) mode=balanced; home=$n; usb=$((100-n));; esac ;;
+        offline:*) mode=offline; home=0; usb=0 ;;
+        home:1:*) mode=home; home=100; usb=0 ;;
+        cellular:*:1) mode=usb; home=0; usb=100 ;;
+        *:1:0|:1:1) mode=home; home=100; usb=0 ;;
+        :0:1) mode=usb; home=0; usb=100 ;;
+        *:0:0) mode=offline; home=0; usb=0 ;;
+    esac
+    if [ -z "$active" ] && [ -r /etc/nftables.d/42-wilko-uplinks.nft ] &&
+       head -1 /etc/nftables.d/42-wilko-uplinks.nft | grep -Eq '^# smartwan-uplinks (auto|manual) [0-9]+ 0 [01]$'; then
+        mode=offline; home=0; usb=0
+    fi
+    json_init
+    json_add_string mode "$mode"; json_add_int home "$home"; json_add_int usb "$usb"
+    if sharing; then json_add_boolean sharing 1; else json_add_boolean sharing 0; fi
+    if "$guard" storage >/dev/null 2>&1; then json_add_int nasKiB "$(free_kib /mnt/nas)"; else json_add_int nasKiB -1; fi
+    if awk '$3=="179:2" && $5=="/overlay" && $(NF-2)=="ext4" {ok=1}END{exit !ok}' /proc/self/mountinfo; then
+        json_add_int appKiB "$(free_kib /overlay)"
+    else json_add_int appKiB -1; fi
+    json_add_int ramKiB "$(awk '/^MemAvailable:/{print $2}' /proc/meminfo)"
+    json_add_int zramMiB "$(awk '{print int($1/1048576)}' /sys/block/zram0/disksize 2>/dev/null || echo 0)"
+    if awk 'NR>1 && $1~/mmcblk/ {ok=1} END{exit !ok}' /proc/swaps; then json_add_boolean sdSwap 1; else json_add_boolean sdSwap 0; fi
+    access=unavailable
+    if [ -f "$gate" ] || paused; then access=off
+    else
+        case "$(shields || :)" in
+            true) access=off ;;
+            false) if [ "$(tailscale status --json 2>/dev/null | jsonfilter -e '@.BackendState' 2>/dev/null || :)" = Running ]; then access=on; fi ;;
+        esac
+    fi
+    laptop_smb=$(jsonfilter -i /etc/wilko-smb/dashboard-laptop.json -e '@.smb' 2>/dev/null || :)
+    if [ "$laptop_smb" = true ]; then json_add_boolean laptopSMB 1; else json_add_boolean laptopSMB 0; fi
+    json_add_string cellular "$access"
+    json_dump
+}
+
+# This early deny also covers SMB connections established before switching off.
+# The fw4 include preserves the deny across a reload or boot.
+pause_gate() {
+    if [ -e "$gate" ]; then cmp -s "$gate" "$assets/paused.nft" || return 1; fi
+    cp "$assets/paused.nft" "$gate.wilko-tmp" && mv -f "$gate.wilko-tmp" "$gate" || return 1
+    nft -f - <<'NFT' || return 1
+add chain inet fw4 wilko_cell_pause { type filter hook input priority -11; policy accept; }
+flush chain inet fw4 wilko_cell_pause
+add rule inet fw4 wilko_cell_pause iifname "tailscale0" tcp dport 445 counter drop
+NFT
+    paused
+}
+phone_policy() {
+    [ "$(uci -q get firewall.wilkots.input)" = REJECT ] &&
+    [ "$(uci -q get firewall.wilkots.forward)" = REJECT ] &&
+    nft -n list chain inet fw4 input | grep -Fq 'iifname "tailscale0" jump input_wilkots' || return 1
+    nft -n list chain inet fw4 input_wilkots | grep -F 'ip saddr 100.118.6.33 ip daddr 100.110.245.99 tcp dport 445' | grep -Fq accept || return 1
+    cmp -s /etc/wilko-smb/phone-input.nft /etc/nftables.d/40-wilko-smb.nft || return 1
+    expected=$(awk '{$1=$1;print}' /etc/wilko-smb/phone-input.nft)
+    actual=$(nft -n list chain inet fw4 wilko_smb_input | sed -E '1d; $d; s/counter packets [0-9]+ bytes [0-9]+/counter/g' | awk '{$1=$1;print}')
+    [ "$actual" = "$expected" ] || return 1
+    # Capture only to mode-0700 tmpfs, and clean up on every return.
+    ( work=$(mktemp -d /tmp/wilko-phone-filter.XXXXXX) || exit 1
+      trap 'rm -rf "$work"' EXIT
+      tailscale status --json > "$work/status" && tailscale debug prefs > "$work/prefs" &&
+      tailscale debug netmap > "$work/netmap" &&
+      ucode "$assets/check-phone.uc" "$work/status" "$work/prefs" "$work/netmap" )
+}
+resume_cell() {
+    phone_policy || return 1
+    pause_gate || return 1
+    tailscale set --shields-up=false && [ "$(shields)" = false ] && phone_policy || return 1
+    rm -f "$gate" || return 1
+    if nft list chain inet fw4 "$chain" >/dev/null 2>&1; then
+        nft -f - <<'NFT' || return 1
+flush chain inet fw4 wilko_cell_pause
+delete chain inet fw4 wilko_cell_pause
+NFT
+    fi
+    ! paused
+}
+wait_smb() {
+    for i in 0 1 2 3 4 5; do
+        if [ "$1" = on ]; then sharing && return 0
+        else if ! listener && ! pidof ksmbd.mountd >/dev/null; then return 0; fi; fi
+        sleep 1
+    done
+    return 1
+}
+fail() { printf '{"ok":false,"reason":"%s"}\n' "$1"; exit 0; }
+case "${1:-}" in
+    list) echo '{"status":{},"sharing_on":{},"sharing_off":{},"cellular_on":{},"cellular_off":{}}'; exit ;;
+    call) : ;;
+    *) exit 2 ;;
+esac
+case "${2:-}" in
+    status) status; exit ;;
+    sharing_on|sharing_off|cellular_on|cellular_off) : ;;
+    *) exit 2 ;;
+esac
+exec 8>/var/lock/wilko-dashboard.lock
+flock -n 8 || fail busy
+case "$2" in
+    sharing_on)
+        "$guard" pin >/dev/null 2>&1 || fail storage
+        was_enabled=0; if "$smb" enabled; then was_enabled=1; fi
+        "$smb" enable >/dev/null || fail sharing
+        if ! sharing; then
+            if ! "$smb" start 8>&- >/dev/null 2>&1 || ! wait_smb on; then
+                "$smb" stop 8>&- >/dev/null 2>&1 || :
+                if [ "$was_enabled" = 0 ]; then "$smb" disable >/dev/null || :; fi
+                fail sharing
+            fi
+        fi ;;
+    sharing_off)
+        "$smb" disable >/dev/null || fail sharing
+        "$smb" stop 8>&- >/dev/null 2>&1 || { wait_smb off || fail sharing; }
+        wait_smb off || fail sharing ;;
+    cellular_off)
+        pause_gate || fail cellular
+        tailscale set --shields-up=true >/dev/null 2>&1 && [ "$(shields)" = true ] || fail paused ;;
+    cellular_on)
+        if ! resume_cell >/dev/null 2>&1; then
+            pause_gate >/dev/null 2>&1 || :
+            tailscale set --shields-up=true >/dev/null 2>&1 || :
+            fail policy
+        fi ;;
+esac
+echo '{"ok":true}'

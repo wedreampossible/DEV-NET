@@ -1,0 +1,6 @@
+{
+  "devnet-traffic": {
+    "description": "Read DEV-NET connection counters and offline IP locations",
+    "read": { "ubus": { "devnet.traffic": ["snapshot", "locate"], "devnet.history": ["recent", "groups", "servers"] } }
+  }
+}

@@ -1,0 +1,56 @@
+#!/bin/sh
+set -eu
+umask 077
+cd "$(dirname "$0")"
+platform_jar=${ANDROID_JAR:-${PREFIX:-/usr}/share/java/android.jar}
+framework=${ANDROID_FRAMEWORK_APK:-/system/framework/framework-res.apk}
+build="$PWD/build"
+state="$PWD/.local"
+apk="$build/wilko-devnet-mobile-0.1.0-debug.apk"
+
+for tool in javac jar keytool aapt2 d8 zipalign apksigner python3 flock; do
+    command -v "$tool" >/dev/null || { echo "Missing build tool: $tool" >&2; exit 1; }
+done
+for input in "$platform_jar" "$framework"; do
+    [ -r "$input" ] || { echo "Cannot read Android build input: $input" >&2; exit 1; }
+done
+
+mkdir -p "$build" "$state"
+work=$(mktemp -d "$build/.work.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' HUP INT TERM
+mkdir "$work/classes" "$work/dex"
+
+aapt2 link -I "$framework" --manifest AndroidManifest.xml -o "$work/base.apk"
+javac -Xlint:-options --release 8 -classpath "$platform_jar" -d "$work/classes" src/com/wilko/devnet/mobile/*.java
+jar --create --file "$work/classes.jar" --date=2000-01-01T00:00:00Z -C "$work/classes" .
+d8 --min-api 26 --lib "$platform_jar" --output "$work/dex" "$work/classes.jar"
+python3 - "$work/base.apk" "$work/dex/classes.dex" <<'PYTHON'
+import sys
+from pathlib import Path
+from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
+
+entry = ZipInfo("classes.dex")
+with ZipFile(sys.argv[1], "a") as apk:
+    apk.writestr(entry, Path(sys.argv[2]).read_bytes(), compress_type=ZIP_DEFLATED)
+PYTHON
+zipalign -f 4 "$work/base.apk" "$work/aligned.apk"
+
+# Keep the same local debug signer across rebuilds.
+key="$state/devnet-debug.p12"
+(
+    flock -x 9
+    if [ ! -f "$key" ]; then
+        keytool -genkeypair -storetype PKCS12 -keystore "$work/devnet-debug.p12" \
+            -storepass android -alias devnet-debug -dname "CN=WILKO DevNet Development" \
+            -keyalg RSA -keysize 2048 -validity 10000
+        mv "$work/devnet-debug.p12" "$key"
+    fi
+) 9>"$state/signing.lock"
+apksigner sign --ks "$key" --ks-key-alias devnet-debug --ks-pass pass:android \
+    --v4-signing-enabled false --out "$work/signed.apk" "$work/aligned.apk"
+zipalign -c 4 "$work/signed.apk"
+apksigner verify --verbose --print-certs "$work/signed.apk"
+chmod 644 "$work/signed.apk"
+mv -f "$work/signed.apk" "$apk"
+sha256sum "$apk"

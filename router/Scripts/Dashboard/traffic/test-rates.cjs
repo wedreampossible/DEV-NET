@@ -1,0 +1,30 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const source = fs.readFileSync(path.join(__dirname,'traffic.js'),'utf8');
+const {collect,service} = vm.runInNewContext('(function(){'+source.replace('return baseclass.extend({mount:mount});','return {collect,service};')+'})()', {rpc:{declare(){}}});
+const sample = {boot:'a',seconds:1,home:100,usb:null,accounting:true,devices:{},
+    flows:[['192.168.1.25','203.0.113.1',1523,443,'tcp','home',1000,200]]};
+const first=collect(sample,null);
+assert.equal(first.values[0],null);
+const second=structuredClone(sample);
+second.seconds=3; second.home+=250000; second.flows[0][6]+=500000; second.flows[0][7]+=250000;
+const next=collect(second,first), device=next.devices.get('192.168.1.25');
+assert.equal(next.values[0],1); assert.equal(next.values[1],null);
+assert.equal(device.down,2); assert.equal(device.up,1);
+for(const patch of [{boot:'new'},{seconds:18},{seconds:0}])
+    assert.equal(collect({...second,...patch},first).values[0],null);
+const reset=collect({...second,seconds:5,home:2,flows:sample.flows},next);
+assert.equal(reset.values[0],null); assert.equal(reset.devices.get('192.168.1.25').down,null);
+const other=structuredClone(second); other.flows[0][2]++; other.seconds=5;
+assert.equal(collect(other,next).devices.get('192.168.1.25').down,null);
+console.log('PASS first interval, direction, units, device totals, absent uplink, reboot, gap, reset, new connection');
+const named={...sample,dnsAvailable:true,names:{'203.0.113.1':{shared:false,names:['download.example']}}};
+const flow=[...collect(named,null).flows.values()][0];
+assert.equal(service(flow),'download.example · router DNS match');
+assert.match(service({...flow,dns:{shared:true,names:['a.example','b.example']}}),/^Shared IP · a.example, b.example$/);
+assert.match(service({...flow,dns:null}),/^No matching DNS name observed · Usually HTTPS$/);
+assert.match(service({...flow,dns:null,port:8888}),/^No matching DNS name observed$/);
+assert.match(service({...flow,dns:null,dnsAvailable:false}),/^DNS names unavailable/);
+console.log('PASS DNS hint paired with server IP, ambiguous, unknown, port hint and observer unavailable');

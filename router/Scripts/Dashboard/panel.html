@@ -1,0 +1,213 @@
+<div id="devnet-dashboard">
+  <section class="sw-shell" aria-label="DEV-NET SmartWAN dashboard">
+    <div class="sw-header">
+      <span class="sw-brandmark" aria-hidden="true"><i></i><i></i><i></i></span>
+      <h1>DEV-NET</h1><span class="sw-product">SmartWAN</span>
+      <span class="sw-device-tag">GL-AXT1800</span>
+    </div>
+
+    <section class="sw-routing" aria-labelledby="sw-mode">
+      <div class="sw-hero-top"><span class="sw-kicker">Internet routing</span><span class="sw-online" id="sw-online">Checking</span></div>
+      <h2 id="sw-mode">Checking uplinks</h2>
+      <div class="sw-providers">
+        <div><span>Home Wi-Fi</span><strong id="sw-home">—</strong></div>
+        <div><span>USB tether</span><strong id="sw-usb">—</strong></div>
+      </div>
+      <div class="sw-split" aria-hidden="true"><i id="sw-bar-home"></i><i id="sw-bar-usb"></i></div>
+      <div class="sw-caption">Share of new connections</div>
+    </section>
+
+    <section class="sw-usage" aria-labelledby="sw-usage-heading">
+      <h2 id="sw-usage-heading">USB tether usage</h2>
+      <dl class="sw-usage-values">
+        <div><dt>Download</dt><dd id="sw-usage-rx">—</dd></div>
+        <div><dt>Upload</dt><dd id="sw-usage-tx">—</dd></div>
+        <div><dt>Total</dt><dd id="sw-usage-total">—</dd></div>
+      </dl>
+      <p class="sw-speed-hint" id="sw-usage-window">Checking meter…</p>
+      <p class="sw-speed-hint">Includes overhead and other traffic on the router’s USB interface.</p>
+    </section>
+
+    <section class="sw-services" aria-labelledby="sw-service-heading">
+      <h2 id="sw-service-heading">Sharing &amp; access</h2>
+      <div class="sw-controls">
+        <label class="sw-control">
+          <span class="sw-service-icon" aria-hidden="true"><svg aria-hidden="true" focusable="false"
+  class="lucide lucide-folder-closed"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
+  <path d="M2 10h20" />
+</svg></span>
+          <span class="sw-copy"><strong id="sw-share-name">File sharing</strong><span id="sw-share-detail">Checking file sharing…</span></span>
+          <span class="sw-hit"><input id="sw-share" type="checkbox" role="switch" disabled aria-labelledby="sw-share-name" aria-describedby="sw-share-detail"><span class="sw-track" aria-hidden="true"></span></span>
+        </label>
+        <label class="sw-control">
+          <span class="sw-service-icon" aria-hidden="true"><svg aria-hidden="true" focusable="false"
+  class="lucide lucide-waypoints"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <circle cx="12" cy="4.5" r="2.5" />
+  <path d="m10.2 6.3-3.9 3.9" />
+  <circle cx="4.5" cy="12" r="2.5" />
+  <path d="M7 12h10" />
+  <circle cx="19.5" cy="12" r="2.5" />
+  <path d="m13.8 17.7 3.9-3.9" />
+  <circle cx="12" cy="19.5" r="2.5" />
+</svg></span>
+          <span class="sw-copy"><strong id="sw-vpn-name">Remote access via Tailscale</strong><span id="sw-vpn-detail">Checking remote access…</span></span>
+          <span class="sw-hit"><input id="sw-vpn" type="checkbox" role="switch" disabled aria-labelledby="sw-vpn-name" aria-describedby="sw-vpn-detail"><span class="sw-track" aria-hidden="true"></span></span>
+        </label>
+      </div>
+      <p class="sw-access" aria-live="polite" aria-atomic="true"><svg aria-hidden="true" focusable="false"
+  class="lucide lucide-key-round"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" />
+  <circle cx="16.5" cy="7.5" r=".5" fill="currentColor" />
+</svg><span id="sw-reach">Checking access…</span></p>
+      <button type="button" class="sw-copy-address" id="sw-copy-address">Copy share address</button>
+      <span id="sw-copy-feedback" class="sw-copy-feedback" role="status"></span>
+      <input id="sw-address" type="text" readonly hidden aria-label="Share address for File Manager">
+      <p class="sw-note" id="sw-note" role="status"></p>
+    </section>
+
+    <details class="sw-policy">
+      <summary>Adjust balance<span class="sw-chevron" aria-hidden="true"></span></summary>
+      <div class="sw-policy-body">
+      <div class="sw-policy-links">
+        <label><input type="checkbox" role="switch" id="sw-en-home" disabled> Home Wi-Fi <small id="sw-link-home"></small></label>
+        <label><input type="checkbox" role="switch" id="sw-en-usb" disabled> USB tether <small id="sw-link-usb"></small></label>
+      </div>
+      <label class="sw-policy-mode">Mode <select id="sw-policy-mode" disabled><option value="auto">Automatic</option><option value="manual">Manual ratio</option></select></label>
+      <div id="sw-policy-manual" hidden>
+        <label for="sw-policy-percent">Home share of new connections</label>
+        <input id="sw-policy-percent" type="range" min="1" max="99" step="1" value="50" disabled>
+        <output id="sw-policy-ratio" for="sw-policy-percent"></output>
+      </div>
+      <p id="sw-policy-live" class="sw-policy-note" aria-live="polite"></p>
+      <button id="sw-policy-save" type="button" hidden disabled>Apply changes</button>
+      <p class="sw-policy-note" id="sw-policy-message" role="status"></p>
+      </div>
+    </details>
+
+    <section class="sw-speed" aria-labelledby="sw-speed-heading">
+      <div class="sw-speed-heading"><h2 id="sw-speed-heading">Speed comparison</h2><span>Mbps</span></div>
+      <table aria-label="Router download and upload speeds in megabits per second">
+        <thead><tr><td></td><th scope="col">Home<br>Wi-Fi</th><th scope="col">USB<br>tether</th><th scope="col">Both<br><small>Fixed 50/50</small></th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Download</th><td id="sw-home-down">—</td><td id="sw-usb-down">—</td><td id="sw-both-down">—</td></tr>
+          <tr><th scope="row">Upload</th><td id="sw-home-up">—</td><td id="sw-usb-up">—</td><td id="sw-both-up">—</td></tr>
+        </tbody>
+      </table>
+      <p id="sw-speed-info" class="sw-speed-info" role="status"></p>
+      <div class="sw-speed-action">
+        <button type="button" id="sw-speed-run" disabled aria-describedby="sw-test-cost">Run speed test</button>
+        <span id="sw-test-cost">About 135 MiB per test, including mobile data.</span>
+      </div>
+      <p class="sw-speed-hint">Testing from the tethered phone? Start the test, turn off phone Wi-Fi, then reopen this page for results.</p>
+      <section class="sw-comparison" aria-labelledby="sw-compare-title">
+        <h3 id="sw-compare-title">Automatic vs. fixed 50/50</h3>
+        <p id="sw-current-split" class="sw-speed-hint">Checking current split…</p>
+        <p class="sw-speed-hint">100 new connections per split in each direction. Rates include connection setup.</p>
+        <table aria-labelledby="sw-compare-title">
+          <thead><tr><td></td><th scope="col">Fixed<br><small>50/50</small></th><th scope="col">Automatic<br><small id="sw-tested-split">—</small></th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Download</th><td id="sw-fixed-down">—</td><td id="sw-auto-down">—</td></tr>
+            <tr><th scope="row">Upload</th><td id="sw-fixed-up">—</td><td id="sw-auto-up">—</td></tr>
+          </tbody>
+        </table>
+        <p class="sw-speed-info" id="sw-compare-delta"></p>
+        <p class="sw-speed-info" id="sw-compare-info" role="status"></p>
+        <div class="sw-speed-action">
+          <button type="button" id="sw-compare-run" aria-describedby="sw-compare-cost" disabled>Compare splits</button>
+          <span id="sw-compare-cost">225 MiB across both uplinks, plus network overhead.</span>
+        </div>
+      </section>
+      <section class="sw-comparison sw-large" aria-labelledby="sw-large-title">
+        <h3 id="sw-large-title">Large download test</h3>
+        <p class="sw-speed-hint">See how quickly each setup downloads 192 MiB on the router. You can leave and reopen this page during the test.</p>
+        <div class="sw-speed-action">
+          <button type="button" id="sw-large-run" disabled aria-describedby="sw-large-cost">Run large download test</button>
+          <span id="sw-large-cost">960 MiB across five downloads, including mobile data, plus overhead.</span>
+        </div>
+        <p id="sw-large-ready" class="sw-speed-info"></p>
+        <p id="sw-large-status" class="sw-speed-info" role="status"></p>
+        <div id="sw-large-results" hidden>
+          <p id="sw-large-source" class="sw-speed-info"></p>
+          <div class="sw-large-grid">
+            <div id="sw-large-plot"></div>
+            <table aria-label="Average download speed and time to receive 192 MiB">
+              <thead><tr><th scope="col">Connection</th><th scope="col">Mbps</th><th scope="col">Time</th></tr></thead>
+              <tbody>
+                <tr><th scope="row"><i class="sw-key sw-auto"></i>Automatic</th><td id="sw-large-auto-rate">—</td><td id="sw-large-auto-time">—</td></tr>
+                <tr><th scope="row"><i class="sw-key sw-fixed"></i>Fixed 50/50</th><td id="sw-large-fixed-rate">—</td><td id="sw-large-fixed-time">—</td></tr>
+                <tr><th scope="row"><i class="sw-key sw-usb"></i>OnePlus alone</th><td id="sw-large-usb-rate">—</td><td id="sw-large-usb-time">—</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p id="sw-large-split" class="sw-speed-hint"></p>
+        </div>
+      </section>
+      <div id="sw-phone-speed" hidden>
+        <button id="sw-direct-run" type="button">Test this device’s download</button>
+        <p class="sw-speed-hint">Uses about 36 MiB plus in-flight data on this device. For a direct cellular comparison, turn phone Wi-Fi off and select no Tailscale exit node.</p>
+        <p id="sw-direct-info" role="status"></p>
+      </div>
+    </section>
+
+    <details class="sw-storage" id="sw-storage">
+      <summary>
+        <svg aria-hidden="true" focusable="false"
+  class="lucide lucide-hard-drive"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <line x1="22" x2="2" y1="12" y2="12" />
+  <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" />
+  <line x1="6" x2="6.01" y1="16" y2="16" />
+  <line x1="10" x2="10.01" y1="16" y2="16" />
+</svg><span>Memory &amp; storage</span>
+        <span class="sw-chevron" aria-hidden="true"></span>
+      </summary>
+      <dl class="sw-metrics">
+        <div><dt>Available RAM</dt><dd id="sw-ram">—</dd></div>
+        <div><dt>ZRAM capacity</dt><dd id="sw-zram">—</dd></div>
+        <div><dt>microSD swap</dt><dd id="sw-swap">—</dd></div>
+        <div><dt>App storage free</dt><dd id="sw-apps">—</dd></div>
+        <div><dt>Shared drive free</dt><dd id="sw-nas">—</dd></div>
+      </dl>
+    </details>
+  </section>
+</div>

@@ -1,0 +1,114 @@
+#!/usr/bin/ucode
+import * as fs from 'fs';
+import * as ubus from 'ubus';
+
+const asset = '/usr/share/devnet-traffic/';
+const limit = 512;
+
+function bytesAt(file) {
+    let raw = fs.readfile(file);
+    return raw == null ? null : int(trim(raw));
+}
+
+function snapshot() {
+    let now = clock(true);
+    let output = {
+        boot: trim(fs.readfile('/proc/sys/kernel/random/boot_id') || ''),
+        seconds: now[0] + now[1] / 1.0e9,
+        home: bytesAt('/sys/class/net/phy0-sta0/statistics/rx_bytes'),
+        usb: bytesAt('/sys/class/net/usb0/statistics/rx_bytes'),
+        accounting: bytesAt('/proc/sys/net/netfilter/nf_conntrack_acct') == 1,
+        partial: false, flows: [], devices: {}
+    };
+    let table = fs.open('/proc/net/nf_conntrack', 'r');
+    if (!table) { output.accounting = false; return output; }
+    let rows = 0, line;
+    while ((line = table.read('line'))) {
+        if (++rows > 8192) { output.partial = true; break; }
+        if (substr(line, 0, 4) != 'ipv4') continue;
+        let mark = match(line, / mark=([0-9]+)/);
+        let link = mark ? (int(mark[1]) & 0x30000000) : 0;
+        if (link != 0x10000000 && link != 0x20000000) continue;
+        let proto = match(line, /^ipv4\s+\d+\s+(tcp|udp)\s/);
+        let flow = match(line, / src=([0-9.]+) dst=([0-9.]+) sport=(\d+) dport=(\d+)/);
+        let counters = match(line, / bytes=(\d+)/g);
+        if (!proto || !flow || length(counters) != 2) continue;
+        if (length(output.flows) >= limit) { output.partial = true; break; }
+        // conntrack prints the original direction first and the reply second.
+        let ended = proto[1] == 'tcp' && !!match(line, / (TIME_WAIT|CLOSE) src=/);
+        push(output.flows, [flow[1],flow[2],int(flow[3]),int(flow[4]),proto[1],
+             link == 0x10000000 ? 'home' : 'usb', int(counters[1][1]),int(counters[0][1]),ended]);
+        output.devices[flow[1]] = { name: null, mac: null };
+    }
+    table.close();
+    let alias = {};
+    try { alias = json(fs.readfile(asset + 'devices.json') || '{}'); } catch (_) {}
+    for (let entry in split(fs.readfile('/proc/net/arp') || '', '\n')) {
+        let col = split(trim(entry), /\s+/);
+        if (output.devices[col[0]] && col[5] == 'br-lan' && col[2] != '0x0') {
+            let dev = output.devices[col[0]], mac = lc(col[3]);
+            dev.mac = mac;
+            if (alias[mac]) dev.name = alias[mac];
+        }
+    }
+    for (let entry in split(fs.readfile('/tmp/dhcp.leases') || '', '\n')) {
+        let col = split(trim(entry), /\s+/), dev = output.devices[col[2]];
+        if (dev && col[3] && col[3] != '*' && (!dev.mac || dev.mac == lc(col[1])))
+            dev.name = substr(col[3], 0, 100);
+    }
+    let ips = {};
+    for (let flow in output.flows) ips[flow[1]] = true;
+    let bus = ubus.connect();
+    let names = bus && bus.call('devnet.names', 'lookup', {ips:keys(ips)});
+    output.names = names?.hints || {};
+    output.dnsAvailable = names?.available == true;
+    return output;
+}
+
+function numberAt(data, pos, count) {
+    let n = 0;
+    for (let i = 0; i < count; i++) n = n * 256 + ord(data, pos + i);
+    return n;
+}
+
+function lookup(ip) {
+    let parts = type(ip) == 'string' ? iptoarr(ip) : null;
+    if (length(parts) != 4) return {place:null};
+    let address = 0;
+    for (let b in parts) address = address * 256 + b;
+    let file = fs.open(asset + 'locations.bin', 'r');
+    if (!file) return {place:null, error:true};
+    let header = file.read(8), place = null;
+    if (length(header) == 8 && substr(header,0,4) == 'DNG1') {
+        let n = numberAt(header,4,4), lo = 0, hi = n - 1;
+        while (lo <= hi) {
+            let mid = (lo + hi) >> 1;
+            if (!file.seek(8 + 12*mid)) break;
+            let row = file.read(12);
+            if (length(row) != 12) break;
+            if (address < numberAt(row,0,4)) hi = mid - 1;
+            else if (address > numberAt(row,4,4)) lo = mid + 1;
+            else {
+                if (!file.seek(8 + 12*n + numberAt(row,8,4))) break;
+                let size = file.read(2);
+                if (length(size) == 2) place = file.read(numberAt(size,0,2));
+                break;
+            }
+        }
+    }
+    file.close();
+    return {place:place};
+}
+
+if (ARGV[0] == 'list') print('{"snapshot":{},"locate":{"ip":"String"},"locations":{"ips":"Array"}}\n');
+else if (ARGV[0] == 'call' && ARGV[1] == 'snapshot') printf('%J\n', snapshot());
+else if (ARGV[0] == 'call' && ARGV[1] == 'locate') {
+    let args = json(fs.stdin.read('all') || '{}');
+    printf('%J\n', lookup(args.ip));
+}
+else if (ARGV[0] == 'call' && ARGV[1] == 'locations') {
+    let args=json(fs.stdin.read('all') || '{}'), places={};
+    for(let ip in slice(args.ips || [],0,128)) places[ip]=lookup(ip).place;
+    printf('%J\n',{places});
+}
+else exit(2);

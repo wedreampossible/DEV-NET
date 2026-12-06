@@ -1,0 +1,51 @@
+#!/bin/sh
+set -eu
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+umask 077
+case "${1:-}" in
+    list) echo '{"status":{},"start":{},"compare":{},"large":{}}'; exit ;;
+    call) ;;
+    *) exit 2 ;;
+esac
+dir=/tmp/wilko-dashboard-speed
+mkdir -p "$dir"
+# /tmp is shared. Accept only the private directory created by this root service.
+ls -ldn "$dir" | awk '$1=="drwx------" && $3==0 {ok=1} END {exit !ok}'
+# Serialize short API calls so a status probe cannot occupy the job lock at startup.
+exec 7>"$dir/api-lock"
+flock -x 7
+exec 8>"$dir/lock"
+case "${2:-}" in
+    status)
+        # Drop the shared probe lock before writing the HTTP response.
+        if flock -sn 8; then active=false; flock -u 8; else active=true; fi
+        printf '{"running":%s,"result":' "$active"
+        if [ -s "$dir/result" ]; then cat "$dir/result"; else printf '{}'; fi
+        printf ',"comparison":'
+        if [ -s "$dir/comparison" ]; then cat "$dir/comparison"; else printf '{}'; fi
+        printf ',"large":'
+        if [ -s "$dir/large-result" ]; then cat "$dir/large-result"; else printf '{}'; fi
+        printf ',"largeCurrent":'
+        if [ -s "$dir/large-current" ]; then cat "$dir/large-current"; else printf '{}'; fi
+        kind=start
+        if [ -f "$dir/job" ]; then
+            case "$(cat "$dir/job")" in compare) kind=compare;; large) kind=large;; esac
+        fi
+        printf ',"job":"%s"}\n' "$kind"
+        ;;
+    start|compare|large)
+        flock -n 8 || { echo '{"ok":true,"alreadyRunning":true}'; exit; }
+        printf '%s\n' "$2" > "$dir/job"
+        case "$2" in
+            compare) target=comparison; set -- compare;;
+            large) target=large-current; set -- large;;
+            start) target=result; set --;;
+        esac
+        printf '{"phase":"Starting","rows":{}}\n' > "$dir/starting"
+        mv "$dir/starting" "$dir/$target"
+        # The worker inherits the exclusive lock and releases it on exit or crash.
+        GOMEMLIMIT=32MiB GOMAXPROCS=2 setsid /usr/libexec/wilko-dashboard-speed "$@" 7>&- </dev/null >/dev/null 2>&1 &
+        echo '{"ok":true}'
+        ;;
+    *) exit 2 ;;
+esac
