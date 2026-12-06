@@ -24,7 +24,9 @@ final class NasClient implements Closeable {
 
     NasClient(NasLogin login) throws IOException {
         client = new SMBClient(SmbConfig.builder().withSigningRequired(true)
-                .withTimeout(12, TimeUnit.SECONDS).withSoTimeout(16, TimeUnit.SECONDS)
+                // Viewers can pause or consume buffered data for minutes between reads.
+                // Bound outstanding requests while leaving an idle SMB session connected.
+                .withTimeout(12, TimeUnit.SECONDS)
                 .withDfsEnabled(false).withDirectoryLeasingEnabled(false).build());
         try {
             share = (DiskShare) client.connect(login.host).authenticate(

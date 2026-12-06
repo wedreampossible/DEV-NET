@@ -96,9 +96,15 @@ public final class NasProvider extends ContentProvider {
             return file;
         }
 
+        private ErrnoException ioError(String operation, Exception failure) {
+            // Keep server names, file paths and credentials out of device logs.
+            android.util.Log.w("DevNetNas", operation + " failed (" + failure.getClass().getSimpleName() + ")");
+            return new ErrnoException(operation, OsConstants.EIO);
+        }
+
         @Override public long onGetSize() throws ErrnoException {
             try { return handle().getFileInformation(FileStandardInformation.class).getEndOfFile(); }
-            catch (Exception e) { throw new ErrnoException("stat", OsConstants.EIO); }
+            catch (Exception e) { throw ioError("stat", e); }
         }
 
         @Override public int onRead(long offset, int size, byte[] data) throws ErrnoException {
@@ -111,7 +117,7 @@ public final class NasProvider extends ContentProvider {
                     total += read;
                 }
                 return total;
-            } catch (Exception e) { throw new ErrnoException("read", OsConstants.EIO); }
+            } catch (Exception e) { throw ioError("read", e); }
         }
 
         @Override public void onRelease() {
