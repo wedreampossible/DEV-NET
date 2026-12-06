@@ -7,6 +7,7 @@ progress{width:min(100%,24rem);accent-color:#8be0c2}#moving,#transfers{margin:.9
 <section id="moving" hidden><p id="move-label"></p><div class="actions"><button id="move-here">Move here</button><button id="cancel-move">Cancel</button></div></section><div id="player"></div><div id="rows"></div><p><button id="more" hidden>Show more</button></p></section></main>
 <script>
 'use strict';
+const standaloneUnit=false;
 const $=id=>document.getElementById(id), id=new URL(location.href).searchParams.get('id');
 const role=location.pathname==='/media/guest/'?'guest':location.pathname==='/media/studio/'?'studio':'';
 const nativeVideo=role && navigator.userAgent.includes(' DEVNET-VLC/1');
@@ -81,7 +82,7 @@ $('move-here').onclick=async()=>{
  }catch(e){showMove();say(e.message)}
 };
 async function checkOnOpen(){
- if(!role || checkedOnOpen)return;
+ if(standaloneUnit || !role || checkedOnOpen)return;
  checkedOnOpen=true;
  if(location.hash==='#updates'){checkRelease();return}
  if(!installed)return;
@@ -91,7 +92,7 @@ async function checkOnOpen(){
   if(request===updateRequest && release.code>installed)checkRelease();
  }catch(e){/* The files view also works while the release is offline. */}
 }
-async function load(skip){const v=version;const page=await call('list',{skip});if(v!==version)return;mode=page.mode;showMove();$('write').hidden=mode!=='add'&&mode!=='write';$('signin').hidden=true;$('logout').hidden=!role;$('updates').hidden=!role;checkOnOpen();$('title').textContent=role?roleName:page.name;$('detail').textContent=({read:'Read only',watch:'Watch videos',add:'View and add files',write:'Read & write'}[mode])+' · Expires '+new Date(page.until*1000).toLocaleString();$('browser').hidden=false;$('up').disabled=!dir;$('crumb').textContent=dir||page.name;page.items.forEach(draw);next=page.next;$('more').hidden=next<0;say(!skip&&!page.items.length?'This folder is empty.':'')}
+async function load(skip){const v=version;const page=await call('list',{skip});if(v!==version)return;mode=page.mode;showMove();$('write').hidden=mode!=='add'&&mode!=='write';$('signin').hidden=true;$('logout').hidden=!role;$('updates').hidden=standaloneUnit||!role;checkOnOpen();$('title').textContent=role?roleName:page.name;$('detail').textContent=({read:'Read only',watch:'Watch videos',add:'View and add files',write:'Read & write'}[mode])+' · Expires '+new Date(page.until*1000).toLocaleString();$('browser').hidden=false;$('up').disabled=!dir;$('crumb').textContent=dir||page.name;page.items.forEach(draw);next=page.next;$('more').hidden=next<0;say(!skip&&!page.items.length?'This folder is empty.':'')}
 async function openFolder(p){dir=p;version++;showMove(false);$('rows').replaceChildren();$('player').replaceChildren();await load(0)}
 $('up').onclick=()=>openFolder(dir.split('/').slice(0,-1).join('/')).catch(e=>say(e.message));$('more').onclick=()=>load(next).catch(e=>say(e.message));
 $('mkdir').onclick=async()=>{try{const name=prompt('Folder name');if(name){await call('mkdir',{name},{method:'POST',headers:{'X-Devnet-Write':'1'}});await openFolder(dir)}}catch(e){say(e.message)}};

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/pbkdf2"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -56,6 +57,7 @@ type mediaSession struct {
 }
 
 type mediaLogins struct {
+	unit      bool
 	guest     guest
 	config    string
 	mu        sync.Mutex
@@ -167,7 +169,15 @@ func (m *mediaLogins) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	op := r.URL.Query().Get("op")
 	if op == "" && r.Method == "GET" {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Write(guestPage)
+		if m.unit {
+			w.Write(bytes.Replace(guestPage, []byte("const standaloneUnit=false"), []byte("const standaloneUnit=true"), 1))
+		} else {
+			w.Write(guestPage)
+		}
+		return
+	}
+	if m.unit && (op == "app-version" || op == "app-release" || r.URL.Query().Get("release") != "") {
+		http.NotFound(w, r)
 		return
 	}
 	if op == "app-version" {

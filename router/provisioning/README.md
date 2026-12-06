@@ -2,7 +2,17 @@
 
 Start with one spare GL.iNet Slate AX, model **GL-AXT1800**. The goal is for each owner to copy files at local Wi-Fi or Ethernet speed, browse their own router over Tailscale when away, and exchange the contents of STUDIO when both sites are online. The December 2026 reference runs upstream OpenWrt 25.12.6 on `qualcommax/ipq60xx`.
 
-## Prepare the base on a laptop
+## Laptop setup wizard
+
+On the owner’s Xubuntu laptop, double-click **DEV-NET Setup**. Choose the correct image for the spare’s existing firmware, prepare its fresh microSD, set separate owner and Studio passwords, and sign into Tailscale. Two commissioned units can exchange pairing codes to synchronize STUDIO. Verify the first physical spare before flashing additional units. [Wizard guide](wizard/START-HERE.md)
+
+## Back up and restore a build
+
+Double-click **Back Up DEV-NET** and press Enter to save the source, uncommitted project files, tested ARM64 bundle, signed APK, build receipts, custom firmware and offline rebuild inputs. Completed snapshots appear under `~/WILKO-SmartWAN/Backups/Build snapshots/`. The optional second menu choice also captures the wired reference router and NAS. That private snapshot contains account keys and media.
+
+Use `python3 tools/backup-devnet.py --destination "/path/to/backup-drive/DEV-NET"` for an independent disk. Open a dated backup and run `sha256sum --quiet -c SHA256SUMS`. Its RESTORE.txt explains how to recover the source and reopen the wizard. To reinstall both shortcuts from a recovered checkout, run `python3 tools/install-build-shortcuts.py "/path/to/flash-kit-1"`.
+
+## Prepare the upstream base on a laptop
 
 From the shared DEV-NET checkout, run the following with Python 3.11 or later. Re-running it checks the files already present. The tool writes three upstream images to the workstation and checks their exact sizes and SHA-256 digests. The pins come from the signed OpenWrt checksums for this release. An optional `--cache DIRECTORY` reuses existing downloads. [Official target and release files](https://downloads.openwrt.org/releases/25.12.6/targets/qualcommax/ipq60xx/)
 
@@ -16,7 +26,7 @@ python3 tools/prepare-slate-ax.py ~/Downloads/DEV-NET-Slate-AX-25.12.6
 | U-Boot web recovery on the exact model | `…-squashfs-factory.ubi` |
 | An existing compatible upstream OpenWrt installation | `…-squashfs-sysupgrade.bin` |
 
-The onboard flash holds the base OS. Inserting the microSD alone does not install the firmware. Identify the model and current firmware on a direct wired connection to the spare, with the production router and data drives disconnected from that setup. Preserve each unit’s own factory partitions, MAC addresses and radio calibration. The files above contain stock upstream OpenWrt. The DEV-NET provisioning stage described below still needs implementation and a physical pilot. [Upstream device installation notes](https://github.com/openwrt/openwrt/commit/c3f2bb7afc72a6b6af99ff466bc22d9f123e36ab) · [GL.iNet recovery procedure](https://docs.gl-inet.com/router/en/4/faq/debrick/)
+The onboard flash holds the base OS. Inserting the microSD alone does not install the firmware. Identify the model and current firmware on a direct wired connection to the spare, with the production router and data drives disconnected from that setup. Preserve each unit’s own factory partitions, MAC addresses and radio calibration. The files above contain stock upstream OpenWrt. The custom desktop kit adds the DEV-NET application and enrollment tools. The spare still needs a physical pilot. [Upstream device installation notes](https://github.com/openwrt/openwrt/commit/c3f2bb7afc72a6b6af99ff466bc22d9f123e36ab) · [GL.iNet recovery procedure](https://docs.gl-inet.com/router/en/4/faq/debrick/)
 
 ## What belongs on each unit
 
