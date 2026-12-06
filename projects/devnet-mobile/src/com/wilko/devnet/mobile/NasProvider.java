@@ -83,6 +83,7 @@ public final class NasProvider extends ContentProvider {
         final HandlerThread io;
         NasClient client;
         File file;
+        long length = -1;
 
         RemoteFile(NasLogin login, List<String> path, HandlerThread io) {
             this.login = login;
@@ -96,24 +97,38 @@ public final class NasProvider extends ContentProvider {
             return file;
         }
 
+        private long size() throws IOException {
+            if (length < 0) length = handle().getFileInformation(FileStandardInformation.class).getEndOfFile();
+            return length;
+        }
+
         private ErrnoException ioError(String operation, Exception failure) {
             // Keep server names, file paths and credentials out of device logs.
-            android.util.Log.w("DevNetNas", operation + " failed (" + failure.getClass().getSimpleName() + ")");
+            StringBuilder detail = new StringBuilder(operation);
+            for (Throwable t = failure; t != null; t = t.getCause()) {
+                detail.append(" ").append(t.getClass().getSimpleName());
+                StackTraceElement[] trace = t.getStackTrace();
+                if (trace.length > 0) detail.append(" at ").append(trace[0]);
+            }
+            android.util.Log.w("DevNetNas", detail.toString());
             return new ErrnoException(operation, OsConstants.EIO);
         }
 
         @Override public long onGetSize() throws ErrnoException {
-            try { return handle().getFileInformation(FileStandardInformation.class).getEndOfFile(); }
+            try { return size(); }
             catch (Exception e) { throw ioError("stat", e); }
         }
 
         @Override public int onRead(long offset, int size, byte[] data) throws ErrnoException {
             try {
+                long remaining = size() - offset;
+                if (remaining <= 0) return 0;
+                int wanted = (int) Math.min(size, remaining);
                 File source = handle();
                 int total = 0;
-                while (total < size) {
-                    int read = source.read(data, offset + total, total, size - total);
-                    if (read <= 0) break;
+                while (total < wanted) {
+                    int read = source.read(data, offset + total, total, wanted - total);
+                    if (read <= 0) throw new IOException("File ended before its reported size");
                     total += read;
                 }
                 return total;
