@@ -37,6 +37,12 @@ BASE = {
     "traffic/traffic.js": "5b87559685f09a53cab95eacf617c88a7a54d732f2eda1547ff1fc42f3064ea3",
     "index.html": "b2870d879b2dd4d208862cfed29db74b9084fd98b967ac34c963a3beacf48246",
 }
+# Earlier deployed GUI predates the optional USB usage meter.
+BEFORE_USB_METER = {
+    "panel.html": "5390866f13d98353f103f9fe13f0857a1b12068f9007184b7ff5cb56e864a760",
+    "panel.css": "46947b146e242bd48fb185f5f7e58c72c7417f1e2d3c1620875b39a0f5b7779b",
+    "smartwan.js": "856906b359d448967963a862017c11d171a99737c6058764f903428bd1b5e280",
+}
 INSTALL = r"""
 set -eu
 umask 077
@@ -60,12 +66,12 @@ cp "$ledger" backups/traffic-manifest
 previous=0; was_on=0; was_enabled=0
 if [ -e "$svc" ]; then previous=1; if "$svc" running; then was_on=1; fi; if "$svc" enabled; then was_enabled=1; fi; fi
 if [ -e "$cfg" ]; then test -d "$cfg" && test ! -L "$cfg"; fi
-while read -r key dest mode old; do
+while read -r key dest mode old earlier; do
     test ! -L "$dest"
     if [ -e "$dest" ]; then
         test -f "$dest"
         actual=$(sha256sum "$dest" | cut -d' ' -f1)
-        if ! cmp -s "$key" "$dest" && [ "$old" != "$actual" ]; then
+        if ! cmp -s "$key" "$dest" && [ "$old" != "$actual" ] && [ "$earlier" != "$actual" ]; then
             grep -Fqx "$actual  $dest" "$cfg/release.sha256" || { echo "Unrecognized live file: $dest" >&2; exit 1; }
         fi
         cp -p "$dest" "backups/$key"
@@ -82,7 +88,7 @@ restore(){
     rc=$?; trap - EXIT HUP INT TERM
     if [ "$rc" != 0 ]; then
         if [ -x "$svc" ]; then "$svc" stop || :; "$svc" disable || :; fi
-        while read -r key dest mode old; do
+        while read -r key dest mode old earlier; do
             if [ -f "backups/$key" ]; then publish "backups/$key" "$dest" "$mode"; elif cmp -s "$key" "$dest"; then rm -f "$dest"; fi
         done <targets
         publish backups/traffic-manifest "$ledger" 0644
@@ -95,7 +101,7 @@ restore(){
 }
 trap restore EXIT; trap 'exit 1' HUP INT TERM
 mkdir -p "$cfg/passes"; chown root:wilko-smb "$cfg" "$cfg/passes"; chmod 0750 "$cfg" "$cfg/passes"
-while read -r key dest mode old; do publish "$key" "$dest" "$mode"; done <targets
+while read -r key dest mode old earlier; do publish "$key" "$dest" "$mode"; done <targets
 # All pass records stay root-writable. Only the guest worker's group can read them.
 publish endpoints "$cfg/endpoints.json" 0644
 awk -v dest="$traffic" -v sum="$(sha256sum "$traffic" | cut -d' ' -f1)" '$2==dest {print sum "  " dest;next}{print}' backups/traffic-manifest >traffic-new
@@ -140,7 +146,7 @@ def main():
                     raise ValueError("Rebuild the bundle before deploying " + name)
                 key = "asset-" + str(i); files[key] = blob
                 mode = "0755" if src in ("media/service", "media/launcher", "bin/devnet-media") else "0644"
-                targets.append(f"{key} {dest} {mode} {BASE.get(name, '-')}\n")
+                targets.append(f"{key} {dest} {mode} {BASE.get(name, '-')} {BEFORE_USB_METER.get(name, '-')}\n")
                 released.append(hashlib.sha256(blob).hexdigest() + "  " + dest + "\n")
         files["targets"] = "".join(targets).encode()
         files["release"] = "".join(released).encode()
