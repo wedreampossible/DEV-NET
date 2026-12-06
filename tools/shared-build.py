@@ -116,7 +116,32 @@ def publish():
 
 
 
+def retain_for_backup(artifact, digest):
+    # The shared output filename may be reused before the laptop comes online.
+    cache = Path.home() / ".local/state/devnet-build-artifacts"
+    cache.mkdir(mode=0o700, parents=True, exist_ok=True)
+    blob = cache / digest
+    if blob.is_file():
+        with blob.open("rb") as f:
+            if hashlib.file_digest(f, "sha256").hexdigest() == digest:
+                return
+    with tempfile.NamedTemporaryFile(dir=cache, delete=False) as f:
+        tmp = Path(f.name)
+    try:
+        shutil.copyfile(artifact, tmp)
+        with tmp.open("rb") as f:
+            if hashlib.file_digest(f, "sha256").hexdigest() != digest:
+                raise ValueError("Artifact changed while retaining the build for backup")
+            os.fsync(f.fileno())
+        tmp.replace(blob)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 def build(target):
+    backup_config = Path.home() / ".config/devnet-build-backup"
+    laptop_backup = (backup_config / "config.json").is_file()
+    retain = laptop_backup or (backup_config / "retain").is_file()
     rev = capture_source(target)
     # All compilers consume only the committed source, including when an editor changes a local file mid-build.
     artifact = OUTPUT[target]
@@ -148,6 +173,11 @@ def build(target):
                 with copy.open("rb") as f:
                     digest = hashlib.file_digest(f, "sha256").hexdigest()
                 size = copy.stat().st_size
+                if retain:
+                    try:
+                        retain_for_backup(copy, digest)
+                    except (OSError, ValueError) as exc:
+                        print("Could not cache this build for a delayed backup:", exc, file=sys.stderr)
                 os.replace(copy, out)
             finally:
                 copy.unlink(missing_ok=True)
@@ -159,6 +189,13 @@ def build(target):
         git("add", "--", str(receipt))
         git("commit", "--only", "-m", f"{target.title()} build {status} from {rev[:8]}", "--", str(receipt))
         print("Build receipt:", receipt, flush=True)
+        if result.returncode == 0 and laptop_backup:
+            # The background job can retry independently after this build releases its lock.
+            try:
+                subprocess.run(["systemctl", "--user", "start", "--no-block", "devnet-build-backup.service"],
+                               timeout=5, check=True)
+            except (OSError, subprocess.SubprocessError) as exc:
+                print("Backup wake-up deferred to the laptop timer:", exc, file=sys.stderr)
     publish()
     print("Shared on GitHub:", read("rev-parse", "HEAD"), flush=True)
     if target == "mobile" and result.returncode == 0:
