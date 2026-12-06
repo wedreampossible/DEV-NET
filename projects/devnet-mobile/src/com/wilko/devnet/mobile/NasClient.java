@@ -14,7 +14,6 @@ import com.hierynomus.smbj.share.File;
 import java.io.Closeable;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -67,7 +66,7 @@ final class NasClient implements Closeable {
 
     File open(List<String> path) {
         return share.openFile(String.join("\\", path), EnumSet.of(AccessMask.GENERIC_READ),
-                Collections.emptySet(), SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN,
+                EnumSet.noneOf(FileAttributes.class), SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN,
                 EnumSet.of(SMB2CreateOptions.FILE_NON_DIRECTORY_FILE));
     }
 

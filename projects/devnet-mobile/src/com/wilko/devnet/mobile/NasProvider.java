@@ -14,6 +14,7 @@ import android.provider.OpenableColumns;
 import android.system.ErrnoException;
 import android.system.OsConstants;
 import android.webkit.MimeTypeMap;
+import com.hierynomus.msfscc.fileinformation.FileStandardInformation;
 import com.hierynomus.smbj.share.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
@@ -96,7 +97,7 @@ public final class NasProvider extends ContentProvider {
         }
 
         @Override public long onGetSize() throws ErrnoException {
-            try { return handle().getFileInformation().getStandardInformation().getEndOfFile(); }
+            try { return handle().getFileInformation(FileStandardInformation.class).getEndOfFile(); }
             catch (Exception e) { throw new ErrnoException("stat", OsConstants.EIO); }
         }
 
