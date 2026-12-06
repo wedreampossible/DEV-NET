@@ -6,7 +6,7 @@ platform_jar=${ANDROID_JAR:-${PREFIX:-/usr}/share/java/android.jar}
 framework=${ANDROID_FRAMEWORK_APK:-/system/framework/framework-res.apk}
 build="$PWD/build"
 state=${DEVNET_SIGNING_DIR:-"$PWD/.local"}
-apk="$build/wilko-devnet-mobile-0.1.1-debug.apk"
+apk="$build/wilko-devnet-mobile-0.1.2-debug.apk"
 
 for tool in javac jar keytool aapt2 d8 zipalign apksigner python3 flock; do
     command -v "$tool" >/dev/null || { echo "Missing build tool: $tool" >&2; exit 1; }
@@ -21,18 +21,21 @@ trap 'rm -rf "$work"' EXIT
 trap 'exit 1' HUP INT TERM
 mkdir "$work/classes" "$work/dex"
 
-aapt2 link -I "$framework" --manifest AndroidManifest.xml -o "$work/base.apk"
-javac -Xlint:-options --release 8 -classpath "$platform_jar" -d "$work/classes" src/com/wilko/devnet/mobile/*.java
+python3 dependencies.py "$work/libs"
+aapt2 link -A assets -I "$framework" --manifest AndroidManifest.xml -o "$work/base.apk"
+javac -Xlint:-options --release 8 -classpath "$platform_jar:$work/libs/*" -d "$work/classes" src/com/wilko/devnet/mobile/*.java
 jar --create --file "$work/classes.jar" --date=2000-01-01T00:00:00Z -C "$work/classes" .
-d8 --min-api 26 --lib "$platform_jar" --output "$work/dex" "$work/classes.jar"
-python3 - "$work/base.apk" "$work/dex/classes.dex" <<'PYTHON'
+d8 --min-api 26 --lib "$platform_jar" --output "$work/dex" "$work/classes.jar" "$work"/libs/*.jar
+python3 - "$work/base.apk" "$work/dex" <<'PYTHON'
 import sys
 from pathlib import Path
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
-entry = ZipInfo("classes.dex")
 with ZipFile(sys.argv[1], "a") as apk:
-    apk.writestr(entry, Path(sys.argv[2]).read_bytes(), compress_type=ZIP_DEFLATED)
+    dex_files = sorted(Path(sys.argv[2]).glob("classes*.dex"))
+    assert any(p.name == "classes.dex" for p in dex_files)
+    for dex in dex_files:
+        apk.writestr(ZipInfo(dex.name), dex.read_bytes(), compress_type=ZIP_DEFLATED)
 PYTHON
 zipalign -f 4 "$work/base.apk" "$work/aligned.apk"
 

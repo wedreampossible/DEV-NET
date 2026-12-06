@@ -1,0 +1,129 @@
+package com.wilko.devnet.mobile;
+
+import android.content.ContentProvider;
+import android.content.ContentValues;
+import android.database.Cursor;
+import android.database.MatrixCursor;
+import android.net.Uri;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.os.ParcelFileDescriptor;
+import android.os.ProxyFileDescriptorCallback;
+import android.os.storage.StorageManager;
+import android.provider.OpenableColumns;
+import android.system.ErrnoException;
+import android.system.OsConstants;
+import android.webkit.MimeTypeMap;
+import com.hierynomus.smbj.share.File;
+import java.io.FileNotFoundException;
+import java.io.IOException;
+import java.util.List;
+import java.util.Locale;
+
+/** Grants an Android viewer seekable, read-only access to one selected SMB file. */
+public final class NasProvider extends ContentProvider {
+    private static final String AUTHORITY = "com.wilko.devnet.mobile.nas";
+
+    static Uri uri(NasLogin login, List<String> folder, NasClient.Entry file) {
+        Uri.Builder builder = new Uri.Builder().scheme("content").authority(AUTHORITY).appendPath(login.id);
+        for (String name : folder) builder.appendPath(name);
+        return builder.appendPath(file.name).appendQueryParameter("size", Long.toString(file.size)).build();
+    }
+
+    static String mime(Uri uri) {
+        String name = uri.getLastPathSegment();
+        int dot = name == null ? -1 : name.lastIndexOf('.');
+        String ext = dot < 0 ? "" : name.substring(dot + 1).toLowerCase(Locale.ROOT);
+        String type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+        if (type != null) return type;
+        return ext.equals("md") ? "text/plain" : "application/octet-stream";
+    }
+
+    @Override public boolean onCreate() { return true; }
+    @Override public String getType(Uri uri) { return mime(uri); }
+    @Override public Cursor query(Uri uri, String[] columns, String where, String[] args, String sort) {
+        String[] wanted = columns == null ? new String[]{OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE} : columns;
+        MatrixCursor result = new MatrixCursor(wanted, 1);
+        MatrixCursor.RowBuilder row = result.newRow();
+        for (String column : wanted) {
+            if (OpenableColumns.DISPLAY_NAME.equals(column)) row.add(uri.getLastPathSegment());
+            else if (OpenableColumns.SIZE.equals(column)) row.add(Long.valueOf(uri.getQueryParameter("size")));
+            else row.add(null);
+        }
+        return result;
+    }
+
+    @Override public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
+        if (!"r".equals(mode)) throw new FileNotFoundException("Read-only file");
+        List<String> segments = uri.getPathSegments();
+        NasLogin login;
+        try { login = NasLogin.load(getContext()); }
+        catch (Exception e) { throw new FileNotFoundException("Sign in to WILKO again"); }
+        if (login == null || segments.size() < 2 || !login.id.equals(segments.get(0))) {
+            throw new FileNotFoundException("The share login has changed");
+        }
+        List<String> path = segments.subList(1, segments.size());
+        for (String name : path) if (!NasClient.validName(name)) throw new FileNotFoundException("Invalid path");
+        HandlerThread io = new HandlerThread("devnet-file");
+        io.start();
+        try {
+            StorageManager storage = getContext().getSystemService(StorageManager.class);
+            return storage.openProxyFileDescriptor(ParcelFileDescriptor.MODE_READ_ONLY,
+                    new RemoteFile(login, path, io), new Handler(io.getLooper()));
+        } catch (IOException | RuntimeException e) {
+            io.quitSafely();
+            throw new FileNotFoundException("Could not open file descriptor");
+        }
+    }
+
+    private static final class RemoteFile extends ProxyFileDescriptorCallback {
+        final NasLogin login;
+        final List<String> path;
+        final HandlerThread io;
+        NasClient client;
+        File file;
+
+        RemoteFile(NasLogin login, List<String> path, HandlerThread io) {
+            this.login = login;
+            this.path = path;
+            this.io = io;
+        }
+
+        private File handle() throws IOException {
+            if (client == null) client = new NasClient(login);
+            if (file == null) file = client.open(path);
+            return file;
+        }
+
+        @Override public long onGetSize() throws ErrnoException {
+            try { return handle().getFileInformation().getStandardInformation().getEndOfFile(); }
+            catch (Exception e) { throw new ErrnoException("stat", OsConstants.EIO); }
+        }
+
+        @Override public int onRead(long offset, int size, byte[] data) throws ErrnoException {
+            try {
+                File source = handle();
+                int total = 0;
+                while (total < size) {
+                    int read = source.read(data, offset + total, total, size - total);
+                    if (read <= 0) break;
+                    total += read;
+                }
+                return total;
+            } catch (Exception e) { throw new ErrnoException("read", OsConstants.EIO); }
+        }
+
+        @Override public void onRelease() {
+            try { if (file != null) file.close(); }
+            catch (RuntimeException ignored) { /* The remote end may already have closed. */ }
+            finally {
+                if (client != null) client.close();
+                io.quitSafely();
+            }
+        }
+    }
+
+    @Override public Uri insert(Uri uri, ContentValues values) { throw new UnsupportedOperationException(); }
+    @Override public int delete(Uri uri, String where, String[] args) { throw new UnsupportedOperationException(); }
+    @Override public int update(Uri uri, ContentValues values, String where, String[] args) { throw new UnsupportedOperationException(); }
+}
