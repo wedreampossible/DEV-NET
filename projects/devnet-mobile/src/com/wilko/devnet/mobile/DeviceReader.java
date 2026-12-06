@@ -40,6 +40,17 @@ final class DeviceReader {
         return call(id, "devnet.traffic", "snapshot", new JSONObject());
     }
 
+    RecentConnections.Snapshot history(String token, RecentConnections selection) throws Exception {
+        JSONObject recent = call(token, "devnet.history", "recent", new JSONObject());
+        JSONObject groups = call(token, "devnet.history", "groups", new JSONObject());
+        return selection.select(recent, groups);
+    }
+
+    RecentConnections.Breakdown servers(String token, String group) throws Exception {
+        JSONObject response = call(token, "devnet.history", "servers", new JSONObject().put("id", group));
+        return new RecentConnections.Breakdown(response.getJSONArray("servers"));
+    }
+
     String identity() { return origin + "\n" + pinOrigin + "\n" + pin; }
 
     static final class Denied extends IOException {

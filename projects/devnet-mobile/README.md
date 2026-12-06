@@ -13,7 +13,7 @@ The default build inputs are `$PREFIX/share/java/android.jar` and `/system/frame
 Open the Android package installer from Termux and approve the install there.
 
 ```sh
-termux-open --view --content-type application/vnd.android.package-archive projects/devnet-mobile/build/wilko-devnet-mobile-0.1.7-debug.apk
+termux-open --view --content-type application/vnd.android.package-archive projects/devnet-mobile/build/wilko-devnet-mobile-0.1.8-debug.apk
 ```
 
 In the app, enter the landing page in **Settings**, save it, and tap **Open dashboard in browser**. A hostname without a scheme defaults to HTTPS. **Connection diagnostics** sends a certificate-validated HTTPS HEAD request. An HTTP status confirms that the server responded to that request. Use the browser to check the actual page.
@@ -27,5 +27,7 @@ For a router with a private TLS certificate, open **Connection diagnostics → R
 **Devices** uses the saved HTTPS dashboard address and its certificate settings. Sign in with the router’s LuCI account. The screen refreshes every 15 seconds while open. Associated Wi-Fi stations and recently reachable IPv4 and IPv6 LAN neighbors appear with their current-period nlbwmon download and upload totals. LuCI host hints and names observed by DEV-NET supply display names. A lease alone does not establish that a device is present. The app keeps the router session in memory and discards the password after sign-in.
 
 Tap a device for a 60-second graph of observed download and upload speeds. While the detail screen is open, it samples the existing DEV-NET traffic service about every two seconds and matches routed IPv4 TCP/UDP connections to the selected MAC address. Each server shows a router DNS match when available, possible names for shared IPs, or a protocol hint and address. First observations, interrupted sampling and partial snapshots leave gaps in the graph.
+
+**Recent connections** below the device graph shows downloads the router observed closing or becoming idle. Tap a website to see its server IPs and the received, sent and combined network bytes. The view uses the router’s recent history (up to 50 groups across the router over the past 24 hours) and includes only groups attributed to the selected MAC address. Unknown or ambiguous sites are listed by server IP.
 
 The Android build uses SMBJ and the Java libraries pinned in `dependencies.sha256`. The first build fills a verified Maven cache under `~/.cache/devnet-mobile/maven/`. License texts are included in the APK assets.
