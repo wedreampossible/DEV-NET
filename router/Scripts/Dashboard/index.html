@@ -3,7 +3,7 @@
 <title>DEV-NET SmartWAN</title>
 <script>
 const smartwanPath = '/cgi-bin/luci/admin/services/smartwan';
-location.replace(location.protocol === 'https:' ? smartwanPath : 'https://192.168.1.1' + smartwanPath);
+location.replace((location.protocol === 'https:' ? smartwanPath : 'https://192.168.1.1' + smartwanPath) + location.hash);
 </script></head><body>
 <a href="/cgi-bin/luci/admin/services/smartwan">Open DEV-NET SmartWAN</a>
 </body></html>

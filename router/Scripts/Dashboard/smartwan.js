@@ -51,7 +51,7 @@ function bindUsage(el) {
         }
     }
     refresh();
-    poll.add(() => document.hidden ? Promise.resolve() : refresh(), 5);
+    poll.add(() => (document.hidden || el('network').hidden) ? Promise.resolve() : refresh(), 5);
 }
 
 function bindUplinks(el,allowed,onMode) {
@@ -106,7 +106,7 @@ function bindUplinks(el,allowed,onMode) {
         finally {busy=false;await refresh();}
     });
     refresh();
-    poll.add(()=>document.hidden||busy?Promise.resolve():refresh(),5);
+    poll.add(()=>(document.hidden || el('network').hidden)||busy?Promise.resolve():refresh(),5);
 }
 
 // Match the router download's server, concurrency, aggregate warmup and timed bytes.
@@ -338,7 +338,7 @@ function bindSpeedTest(el, allowed) {
     large.addEventListener('click', () => start(large));
     compare.addEventListener('click', () => start(compare));
     refresh();
-    poll.add(() => document.hidden || starting ? Promise.resolve() : refresh(), 3);
+    poll.add(() => (document.hidden || el('network').hidden) || starting ? Promise.resolve() : refresh(), 3);
     return function updateSplit(mode, effective) {
         const [home, usb] = effective || [];
         const dual = Number.isInteger(home) && Number.isInteger(usb) && home > 0 && usb > 0 && home + usb === 100;
@@ -403,7 +403,7 @@ const errors = {
 return view.extend({
     handleSave: null, handleSaveApply: null, handleReset: null,
     load: function() {
-        return request.get(L.resource('wilko-dashboard/panel.html') + '?v=9').then(function(r) {
+        return request.get(L.resource('wilko-dashboard/panel.html') + '?v=media1').then(function(r) {
             if (!r.ok) throw new Error('Could not load the SmartWAN dashboard.');
             return r.text();
         });
@@ -412,104 +412,112 @@ return view.extend({
         const host = E('div');
         // Trusted static markup installed with the view. Live fields use textContent.
         host.innerHTML = template;
-        host.prepend(E('link', { rel: 'stylesheet', href: L.resource('wilko-dashboard/panel.css') + '?v=9' }));
+        host.prepend(E('link', { rel: 'stylesheet', href: L.resource('wilko-dashboard/panel.css') + '?v=media1' }));
         const el = id => host.querySelector('#sw-' + id);
-        const share = el('share'), vpn = el('vpn'), note = el('note');
-        let busy = false, pending = 0, snapshot = null;
-        const allowed = !!L.hasViewPermission();
-        const updateComparisonSplit = bindSpeedTest(el, allowed);
-        bindUsage(el);
-        L.require('wilko.traffic').then(module => module.mount(host)).catch(error => console.warn('Traffic timeline unavailable', error));
-        bindAdminMenu();
-        bindShareAddress(el);
-        let policyMode = null;
-        bindUplinks(el, allowed, (mode, effective) => {
-            updateComparisonSplit(mode, effective);
-            policyMode = mode;
-            if (snapshot) drawMode(snapshot);
-        });
-        const set = (id, value) => { el(id).textContent = value; };
-        function drawMode(s) {
-            const balanced = {auto:'Automatic balancing', manual:'Manual balancing'};
-            const labels = {balanced:balanced[policyMode] || 'Balancing connections', home:'Home Wi-Fi only',
-                usb:'USB tether only', offline:'No uplink', unknown:'Checking uplinks'};
-            set('mode', labels[s.mode] || 'Checking uplinks');
-        }
-        function draw(s) {
-            if (!s || typeof s.sharing !== 'boolean' || !['on','off','unavailable'].includes(s.cellular)) {
-                throw new Error('Invalid router status');
+        function openNetwork() {
+            const share = el('share'), vpn = el('vpn'), note = el('note');
+            let busy = false, pending = 0, snapshot = null;
+            const allowed = !!L.hasViewPermission();
+            const updateComparisonSplit = bindSpeedTest(el, allowed);
+            bindUsage(el);
+            L.require('wilko.traffic').then(module => module.mount(host)).catch(error => console.warn('Traffic timeline unavailable', error));
+            bindAdminMenu();
+            bindShareAddress(el);
+            let policyMode = null;
+            bindUplinks(el, allowed, (mode, effective) => {
+                updateComparisonSplit(mode, effective);
+                policyMode = mode;
+                if (snapshot) drawMode(snapshot);
+            });
+            const set = (id, value) => { el(id).textContent = value; };
+            function drawMode(s) {
+                const balanced = {auto:'Automatic balancing', manual:'Manual balancing'};
+                const labels = {balanced:balanced[policyMode] || 'Balancing connections', home:'Home Wi-Fi only',
+                    usb:'USB tether only', offline:'No uplink', unknown:'Checking uplinks'};
+                set('mode', labels[s.mode] || 'Checking uplinks');
             }
-            snapshot = s;
-            drawMode(s);
-            set('online', ({balanced:'2 in use',home:'1 in use',usb:'1 in use',offline:'Offline'})[s.mode] || 'Checking');
-            el('online').dataset.active = String(['balanced','home','usb'].includes(s.mode));
-            for (const key of ['home','usb']) {
-                const pct = s[key];
-                const valid = Number.isFinite(pct) && pct >= 0 && pct <= 100;
-                set(key, valid ? pct + '%' : '—');
-                el('bar-' + key).style.width = valid ? pct + '%' : '0%';
-            }
-            const cell = s.cellular === 'on';
-            share.checked = s.sharing; vpn.checked = cell;
-            share.disabled = busy || !allowed || (!s.sharing && s.nasKiB < 0);
-            vpn.disabled = busy || !allowed;
-            set('share-detail', s.sharing ? 'On · Local network' : (s.nasKiB < 0 ? 'Off · Shared drive unavailable' : 'Off · File sharing stopped'));
-            set('vpn-detail', s.cellular === 'unavailable' ? 'Unavailable · Check Tailscale' : cell ?
-                (s.sharing ? 'On · Remote access enabled' : 'On · File sharing is off') : 'Off · Remote access closed');
-            set('reach', !s.sharing ? 'Turn on file sharing to open the shared folder.' :
-                cell ? 'Local network and approved Tailscale devices can open the share.' :
-                'The share is available on the local network.');
-            set('ram', Math.round(s.ramKiB/1024) + ' MiB'); set('zram', s.zramMiB + ' MiB');
-            set('swap', s.sdSwap ? 'On' : 'Off');
-            set('apps', s.appKiB < 0 ? 'Extroot unavailable' : (s.appKiB/1048576).toFixed(1) + ' GiB');
-            set('nas', s.nasKiB < 0 ? 'Drive unavailable' : (s.nasKiB/1048576).toFixed(1) + ' GiB');
-        }
-        function unavailable() {
-            snapshot = null; share.disabled = vpn.disabled = true;
-            note.textContent = 'Router status unavailable. Refresh the page or sign in again.';
-            el('online').dataset.active = 'false';
-            el('bar-home').style.width = el('bar-usb').style.width = '0%';
-            set('online','Unavailable'); set('mode','Status unavailable'); set('home','—'); set('usb','—');
-            set('share-detail','State unavailable'); set('vpn-detail','State unavailable'); set('reach','Access state unavailable.');
-            for (const id of ['ram','zram','apps','swap','nas']) set(id,'—');
-        }
-        async function refresh() {
-            if (busy) return;
-            const seq = ++pending;
-            try {
-                const s = await status();
-                if (seq === pending && !busy) {
-                    draw(s);
-                    if (note.dataset.stale === 'yes') note.textContent = '';
-                    delete note.dataset.stale;
+            function draw(s) {
+                if (!s || typeof s.sharing !== 'boolean' || !['on','off','unavailable'].includes(s.cellular)) {
+                    throw new Error('Invalid router status');
                 }
-            } catch (_) {
-                if (seq === pending && !busy) { unavailable(); note.dataset.stale = 'yes'; }
+                snapshot = s;
+                drawMode(s);
+                set('online', ({balanced:'2 in use',home:'1 in use',usb:'1 in use',offline:'Offline'})[s.mode] || 'Checking');
+                el('online').dataset.active = String(['balanced','home','usb'].includes(s.mode));
+                for (const key of ['home','usb']) {
+                    const pct = s[key];
+                    const valid = Number.isFinite(pct) && pct >= 0 && pct <= 100;
+                    set(key, valid ? pct + '%' : '—');
+                    el('bar-' + key).style.width = valid ? pct + '%' : '0%';
+                }
+                const cell = s.cellular === 'on';
+                share.checked = s.sharing; vpn.checked = cell;
+                share.disabled = busy || !allowed || (!s.sharing && s.nasKiB < 0);
+                vpn.disabled = busy || !allowed;
+                set('share-detail', s.sharing ? 'On · Local network' : (s.nasKiB < 0 ? 'Off · Shared drive unavailable' : 'Off · File sharing stopped'));
+                set('vpn-detail', s.cellular === 'unavailable' ? 'Unavailable · Check Tailscale' : cell ?
+                    (s.sharing ? 'On · Remote access enabled' : 'On · File sharing is off') : 'Off · Remote access closed');
+                set('reach', !s.sharing ? 'Turn on file sharing to open the shared folder.' :
+                    cell ? 'Local network and approved Tailscale devices can open the share.' :
+                    'The share is available on the local network.');
+                set('ram', Math.round(s.ramKiB/1024) + ' MiB'); set('zram', s.zramMiB + ' MiB');
+                set('swap', s.sdSwap ? 'On' : 'Off');
+                set('apps', s.appKiB < 0 ? 'Extroot unavailable' : (s.appKiB/1048576).toFixed(1) + ' GiB');
+                set('nas', s.nasKiB < 0 ? 'Drive unavailable' : (s.nasKiB/1048576).toFixed(1) + ' GiB');
             }
+            function unavailable() {
+                snapshot = null; share.disabled = vpn.disabled = true;
+                note.textContent = 'Router status unavailable. Refresh the page or sign in again.';
+                el('online').dataset.active = 'false';
+                el('bar-home').style.width = el('bar-usb').style.width = '0%';
+                set('online','Unavailable'); set('mode','Status unavailable'); set('home','—'); set('usb','—');
+                set('share-detail','State unavailable'); set('vpn-detail','State unavailable'); set('reach','Access state unavailable.');
+                for (const id of ['ram','zram','apps','swap','nas']) set(id,'—');
+            }
+            async function refresh() {
+                if (busy) return;
+                const seq = ++pending;
+                try {
+                    const s = await status();
+                    if (seq === pending && !busy) {
+                        draw(s);
+                        if (note.dataset.stale === 'yes') note.textContent = '';
+                        delete note.dataset.stale;
+                    }
+                } catch (_) {
+                    if (seq === pending && !busy) { unavailable(); note.dataset.stale = 'yes'; }
+                }
+            }
+            async function change(kind, enabled) {
+                if (busy || !allowed || !snapshot) return;
+                ++pending; busy = true;
+                draw(snapshot);
+                note.textContent = 'Applying change…';
+                let message = '';
+                try {
+                    const reply = await (kind === 'share' ? setShare : setCell)[Number(enabled)]();
+                    if (reply.ok !== true) message = errors[reply.reason] || 'The router could not complete the change.';
+                } catch (_) { message = 'The request failed. Check the current state below.'; }
+                try {
+                    const s = await status();
+                    busy = false; draw(s);
+                    note.textContent = message || (kind === 'share' ? 'File sharing updated.' : 'Cellular access updated.');
+                } catch (_) { busy = false; unavailable(); note.dataset.stale = 'yes'; }
+            }
+            share.addEventListener('change', () => change('share', share.checked));
+            if (location.host === '100.110.245.99:8443') {
+                note.textContent = 'Turning off Tailscale disconnects this page. Reconnect on the router’s local network to turn it on again.';
+            }
+            vpn.addEventListener('change', () => change('vpn', vpn.checked));
+            refresh();
+            poll.add(() => (document.hidden || el('network').hidden) ? Promise.resolve() : refresh(), 20);
         }
-        async function change(kind, enabled) {
-            if (busy || !allowed || !snapshot) return;
-            ++pending; busy = true;
-            draw(snapshot);
-            note.textContent = 'Applying change…';
-            let message = '';
-            try {
-                const reply = await (kind === 'share' ? setShare : setCell)[Number(enabled)]();
-                if (reply.ok !== true) message = errors[reply.reason] || 'The router could not complete the change.';
-            } catch (_) { message = 'The request failed. Check the current state below.'; }
-            try {
-                const s = await status();
-                busy = false; draw(s);
-                note.textContent = message || (kind === 'share' ? 'File sharing updated.' : 'Cellular access updated.');
-            } catch (_) { busy = false; unavailable(); note.dataset.stale = 'yes'; }
-        }
-        share.addEventListener('change', () => change('share', share.checked));
-        if (location.host === '100.110.245.99:8443') {
-            note.textContent = 'Turning off Tailscale disconnects this page. Reconnect on the router’s local network to turn it on again.';
-        }
-        vpn.addEventListener('change', () => change('vpn', vpn.checked));
-        refresh();
-        poll.add(() => document.hidden ? Promise.resolve() : refresh(), 20);
+        L.require('wilko.media').then(module => module.mount(host, openNetwork)).catch(error => {
+            el('files').hidden = true;
+            el('network').hidden = false;
+            openNetwork();
+            console.warn('Files panel unavailable', error);
+        });
         return host;
     }
 });

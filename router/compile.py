@@ -16,6 +16,7 @@ def main():
         "wilko-dashboard-speed": [dashboard / f for f in ("speed.go", "split_compare.go", "large_download.go")],
         "wilko-uplink-policy": [scripts / "SmartWAN/uplinks.go"],
         "wilko-usb-usage": [dashboard / "usb-usage/meter.go"],
+        "devnet-media": [dashboard / "media" / f for f in ("admin.go", "guest.go", "library.go")],
         "studio-default-acl": [scripts / "SMB/studio/default_acl.go"],
     }
     go = os.environ.get("GO", "go")

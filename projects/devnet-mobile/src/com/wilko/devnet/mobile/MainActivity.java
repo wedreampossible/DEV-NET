@@ -121,8 +121,8 @@ public final class MainActivity extends Activity {
         setContentView(scroll);
         page.requestFocus();
 
-        addText(page, "WILKO DEVNET MOBILE", 14, ACCENT);
-        TextView heading = addText(page, section.label, 32, Color.WHITE);
+        addText(page, "DEV-NET", 14, ACCENT);
+        TextView heading = addText(page, section == Section.DASHBOARD ? "Media NAS" : section.label, 32, Color.WHITE);
         heading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         heading.setAccessibilityHeading(true);
 
@@ -152,25 +152,18 @@ public final class MainActivity extends Activity {
         String url = dashboardUrl();
         addText(page, url.isEmpty() ? "Set the landing page URL in Settings." :
                 "Dashboard host · " + DashboardUrl.parse(url).getHost(), 17, MUTED);
-        Button open = addButton(page, "Open dashboard in browser", () -> {
-            try {
-                Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(dashboardUrl()));
-                intent.addCategory(Intent.CATEGORY_BROWSABLE);
-                startActivity(intent);
-            } catch (ActivityNotFoundException e) {
-                addText(page, "No app is available to open this URL.", 16, ACCENT);
-            }
-        });
-        open.setEnabled(!url.isEmpty());
+        LinearLayout tabs = new LinearLayout(this);
+        page.addView(tabs);
+        tabs.addView(makeButton("Files", () -> HubLinks.open(this, false, "")), new LinearLayout.LayoutParams(0, -2, 1));
+        tabs.addView(makeButton("Network", () -> HubLinks.open(this, true, "")), new LinearLayout.LayoutParams(0, -2, 1));
         Section[] links = {
-            Section.SETTINGS, Section.DIAGNOSTICS, Section.NAS, Section.MEDIA,
-            Section.DEVICES, Section.DEVELOPMENT, Section.AI
+            Section.NAS, Section.MEDIA, Section.DEVICES, Section.DIAGNOSTICS, Section.SETTINGS
         };
         boolean wide = getResources().getConfiguration().screenWidthDp >= 680;
         LinearLayout row = null;
         for (int i = 0; i < links.length; i++) {
             Section link = links[i];
-            String label = i < 5 ? link.label : link.label + " · Planned";
+            String label = link == Section.NAS ? "Browse files on tablet" : link == Section.MEDIA ? "Movies in VLC" : link.label;
             if (!wide) {
                 addButton(page, label, () -> show(link));
                 continue;

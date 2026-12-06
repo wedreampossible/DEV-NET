@@ -103,6 +103,7 @@ public final class NasActivity extends Activity {
         page.addView(row);
         button(row, path.isEmpty() ? (picking ? "Cancel" : "Dashboard") : "Up", this::onBackPressed);
         if (login != null) {
+            if (!picking) button(row, "Share folder", () -> HubLinks.open(this, false, String.join("/", path)));
             button(row, "Refresh", () -> browse(login, false));
             button(row, "Sign out", () -> {
                 request++;
