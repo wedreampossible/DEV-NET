@@ -10,11 +10,13 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"syscall"
 	"time"
 	"unicode"
+	"unsafe"
 )
 
 const records = "/etc/devnet-media/passes"
@@ -111,6 +113,62 @@ func descend(base *os.Root, folder string, device uint64) (*os.Root, error) {
 	}
 	return dir, nil
 }
+
+// Move a regular file between pinned directories on the same library. Linux
+// RENAME_NOREPLACE gives SMB and web clients the same atomic collision check.
+func moveFile(base, source *os.Root, name, destination string, device uint64) error {
+	if !validName(name) {
+		return os.ErrInvalid
+	}
+	target, err := descend(base, destination, device)
+	if err != nil {
+		return err
+	}
+	defer target.Close()
+	fi, err := source.Lstat(name)
+	if err != nil {
+		return err
+	}
+	dev, _ := statID(fi)
+	if !fi.Mode().IsRegular() || dev != device || fi.Sys().(*syscall.Stat_t).Nlink != 1 {
+		return os.ErrPermission
+	}
+	from, err := source.Open(".")
+	if err != nil {
+		return err
+	}
+	defer from.Close()
+	to, err := target.Open(".")
+	if err != nil {
+		return err
+	}
+	defer to.Close()
+	// syscall is frozen. These are the Linux renameat2 syscall numbers on the
+	// build workstation and router respectively. Fail closed on other targets.
+	var number uintptr
+	switch runtime.GOARCH {
+	case "amd64":
+		number = 316
+	case "arm64":
+		number = 276
+	default:
+		return syscall.ENOSYS
+	}
+	filename, err := syscall.BytePtrFromString(name)
+	if err != nil {
+		return err
+	}
+	const renameNoReplace = 1
+	_, _, errno := syscall.Syscall6(number, from.Fd(), uintptr(unsafe.Pointer(filename)), to.Fd(), uintptr(unsafe.Pointer(filename)), renameNoReplace, 0)
+	if errno == syscall.EEXIST {
+		return errors.New("A file or folder with that name already exists in the destination.")
+	}
+	if errno != 0 {
+		return errno
+	}
+	return nil
+}
+
 func releaseRoot() (*os.Root, error) {
 	data, err := os.ReadFile("/proc/self/mountinfo")
 	if err != nil {

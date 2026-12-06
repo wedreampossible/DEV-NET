@@ -171,6 +171,7 @@
 #devnet-dashboard .sw-file-card h2{margin:0 0 12px;color:var(--ink);font-size:20px}
 #devnet-dashboard .sw-file-top{justify-content:space-between;margin-bottom:12px;overflow-wrap:anywhere}
 #devnet-dashboard .sw-file-row{display:flex;width:100%;justify-content:space-between;gap:8px;align-items:center;margin:0;padding:12px 2px;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;color:var(--ink)}
+#devnet-dashboard .sw-file-entry{display:flex;align-items:center;gap:.6rem}#devnet-dashboard .sw-file-entry .sw-file-row{flex:1;min-width:0}
 #devnet-dashboard .sw-file-row strong,#devnet-dashboard .sw-pass strong{overflow-wrap:anywhere}
 #devnet-dashboard .sw-file-card small,#devnet-dashboard .sw-secondary{color:var(--sub);font-size:13px}
 #devnet-dashboard .sw-files button,#devnet-dashboard .sw-files select,#devnet-dashboard .sw-files input:not([type=checkbox]){min-height:38px;max-width:100%;font:inherit}

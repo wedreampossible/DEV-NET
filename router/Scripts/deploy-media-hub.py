@@ -100,6 +100,27 @@ restore(){
     fi
     rm -rf "$d";exit "$rc"
 }
+# Leave established uploads, playback and downloads on the old worker until
+# its public and LAN sockets are idle. Fence new connects before the final
+# check, then let the new worker create fresh sockets at the normal paths.
+if [ "$was_on" = 1 ]; then
+    sockdir=/var/run/devnet-media
+    connected() {
+        awk -v a="$sockdir/guest.sock" -v b="$sockdir/nearby.sock" '($8==a || $8==b) && $6!="01" {busy=1} END{exit !busy}' /proc/net/unix
+    }
+    if connected; then echo 'Media connections are in use; retry when idle.' >&2; exit 75; fi
+    test "$(stat -c %d "$d")" = "$(stat -c %d "$sockdir")"
+    unfence() {
+        rc=$?; trap - EXIT HUP INT TERM
+        for scope in guest nearby; do
+            if [ -S "$d/$scope.sock" ]; then mv "$d/$scope.sock" "$sockdir/$scope.sock"; fi
+        done
+        rm -rf "$d"; exit "$rc"
+    }
+    trap unfence EXIT; trap 'exit 1' HUP INT TERM
+    for scope in guest nearby; do test -S "$sockdir/$scope.sock"; mv "$sockdir/$scope.sock" "$d/$scope.sock"; done
+    if connected; then echo 'Media connection arrived; retry when idle.' >&2; exit 75; fi
+fi
 trap restore EXIT; trap 'exit 1' HUP INT TERM
 mkdir -p "$cfg/passes"; chown root:wilko-smb "$cfg" "$cfg/passes"; chmod 0750 "$cfg" "$cfg/passes"
 while read -r key dest mode old earlier; do publish "$key" "$dest" "$mode"; done <targets

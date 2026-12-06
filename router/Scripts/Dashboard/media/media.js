@@ -3,6 +3,7 @@
 'require rpc';
 function method(name,params){return rpc.declare({object:'devnet.files',method:name,params,expect:{'':{}}})}
 const list=method('browse',['library','folder','skip']), state=method('state',[]), make=method('create',['library','folder','mode','days','remote']);
+const moveFile=method('move',['library','folder','name','destination']);
 const edit=method('update',['id','mode','enabled','remote']), revoke=method('revoke',['id']), link=method('link',['id']), historySwitch=method('history',['enabled']);
 function element(tag,text,cls){const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n}
 function button(label,fn){const b=element('button',label);b.type='button';b.onclick=fn;return b}
@@ -54,12 +55,34 @@ function mount(host,network){
         for(const [k,v] of Object.entries({sessionid:L.env.sessionid,path:base+'/'+(folder?folder+'/':'')+n,filename:n,mimetype:'application/octet-stream'})){const field=element('input');field.type='hidden';field.name=k;field.value=v;f.append(field)}
         document.body.append(f);f.submit();f.remove()
     }
-    async function browse(offset=0){const v=++version;if(!offset){ready=false;get('file-rows').replaceChildren();get('issue-link').disabled=true}
+    let pendingMove=null,moving=false;
+    function showMove(){
+        if(pendingMove&&lib!==pendingMove.library)pendingMove=null;
+        get('moving').hidden=!pendingMove;
+        if(!pendingMove)return;
+        get('move-label').textContent='Moving '+pendingMove.name+' · Open the destination folder.';
+        get('move-here').disabled=moving||!ready||folder===pendingMove.folder;
+    }
+    get('move-cancel').onclick=()=>{pendingMove=null;showMove()};
+    get('move-here').onclick=run(async()=>{
+        const m=pendingMove,target=folder;
+        if(!m||!ready||moving||m.folder===target||m.library!==lib)return;
+        moving=true;showMove();
+        try{
+            await value(moveFile(m.library,m.folder,m.name,target));pendingMove=null;
+            await browse();say('Moved '+m.name+' to '+(target||lib)+'.');
+        }finally{moving=false;showMove()}
+    });
+    async function browse(offset=0){const v=++version;if(!offset){ready=false;showMove();get('file-rows').replaceChildren();get('issue-link').disabled=true}
         say('Opening folder…');const result=await value(list(lib,folder,offset));if(v!==version)return;
         const mode=get('pass-mode');mode.disabled=lib==='Apps';if(mode.disabled)mode.value='read';
-        ready=true;get('library').value=lib;get('folder-name').textContent=folder||lib;get('up-folder').disabled=!folder;get('issue-link').disabled=!L.hasViewPermission();
+        ready=true;showMove();get('library').value=lib;get('folder-name').textContent=folder||lib;get('up-folder').disabled=!folder;get('issue-link').disabled=!L.hasViewPermission();
         for(const item of result.items){const row=button('',()=>item.dir?route(lib,(folder?folder+'/':'')+item.name):ownerDownload(item.name));row.className='sw-file-row';
-            row.append(element('strong',item.name),element('small',item.dir?'Folder ›':size(item.size)+' ↓'));get('file-rows').append(row)}
+            row.append(element('strong',item.name),element('small',item.dir?'Folder ›':size(item.size)+' ↓'));const entry=element('div',null,'sw-file-entry');entry.append(row);
+            if(!item.dir&&lib!=='Apps'&&L.hasViewPermission())entry.append(button('Move',()=>{
+                pendingMove={library:lib,folder,name:item.name};showMove();get('moving').scrollIntoView({block:'nearest'});get('move-cancel').focus()
+            }));
+            get('file-rows').append(entry)}
         next=result.next;get('file-more').hidden=next<0;say(!offset&&!result.items.length?'This folder is empty.':'')
     }
     get('library').onchange=e=>route(e.target.value,'');get('up-folder').onclick=()=>route(lib,folder.split('/').slice(0,-1).join('/'));
