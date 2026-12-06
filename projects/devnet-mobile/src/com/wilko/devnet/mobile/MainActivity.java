@@ -1,6 +1,7 @@
 package com.wilko.devnet.mobile;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -19,7 +20,7 @@ import android.widget.TextView;
 
 import java.io.IOException;
 import java.net.URI;
-import java.net.URL;
+import java.security.GeneralSecurityException;
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLException;
 
@@ -29,6 +30,9 @@ public final class MainActivity extends Activity {
     private static final int ACCENT = 0xffa9d0ff;
     private static final int MUTED = 0xffbac8dc;
     private static final String URL_KEY = "dashboard_url";
+
+    private static final String CERT_ORIGIN = "certificate_origin";
+    private static final String CERT_DIGEST = "certificate_sha256";
 
     private enum Section {
         DASHBOARD("Dashboard"),
@@ -204,7 +208,12 @@ public final class MainActivity extends Activity {
                 return;
             }
             if (!value.equals(dashboardUrl())) diagnosticResult = null;
-            preferences.edit().putString(URL_KEY, value).apply();
+            SharedPreferences.Editor edit = preferences.edit().putString(URL_KEY, value);
+            String newOrigin = value.isEmpty() ? "" : RouterCertificate.origin(DashboardUrl.parse(value));
+            if (!newOrigin.equals(preferences.getString(CERT_ORIGIN, ""))) {
+                edit.remove(CERT_ORIGIN).remove(CERT_DIGEST);
+            }
+            edit.apply();
             show(Section.DASHBOARD);
         });
     }
@@ -215,7 +224,45 @@ public final class MainActivity extends Activity {
         diagnosticStatus = addText(page, "", 17, Color.WHITE);
         diagnosticStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         diagnosticButton = addButton(page, "Check HTTPS connection", () -> checkDashboard(url));
+        if (!url.isEmpty() && "https".equalsIgnoreCase(DashboardUrl.parse(url).getScheme())) {
+            addButton(page, "Router certificate", () -> editCertificate(DashboardUrl.parse(url)));
+        }
         updateDiagnostics();
+    }
+
+    private void editCertificate(URI endpoint) {
+        String origin = RouterCertificate.origin(endpoint);
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        input.setContentDescription("SHA-256 fingerprint");
+        if (origin.equals(preferences.getString(CERT_ORIGIN, ""))) {
+            input.setText(preferences.getString(CERT_DIGEST, ""));
+            input.selectAll();
+        }
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Router certificate")
+                .setMessage("For " + origin + ", enter the SHA-256 fingerprint verified through a trusted router connection. Clear it to use Android's certificate authorities.")
+                .setView(input).setNegativeButton("Cancel", null).setPositiveButton("Save", null).create();
+        dialog.show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String value = input.getText().toString().trim();
+            SharedPreferences.Editor edit = preferences.edit();
+            if (value.isEmpty()) {
+                edit.remove(CERT_ORIGIN).remove(CERT_DIGEST);
+            } else {
+                try {
+                    edit.putString(CERT_DIGEST, RouterCertificate.normalize(value)).putString(CERT_ORIGIN, origin);
+                } catch (IllegalArgumentException e) {
+                    input.setError(e.getMessage());
+                    return;
+                }
+            }
+            edit.apply();
+            diagnosticResult = null;
+            updateDiagnostics();
+            dialog.dismiss();
+        });
     }
 
     private void updateDiagnostics() {
@@ -234,28 +281,39 @@ public final class MainActivity extends Activity {
     private void checkDashboard(String url) {
         checking = true;
         updateDiagnostics();
+        String origin = preferences.getString(CERT_ORIGIN, "");
+        String fingerprint = preferences.getString(CERT_DIGEST, "");
         new Thread(() -> {
-            String result = probe(DashboardUrl.parse(url));
+            String result = probe(DashboardUrl.parse(url), origin, fingerprint);
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
                 checking = false;
-                if (url.equals(dashboardUrl())) diagnosticResult = result;
+                if (url.equals(dashboardUrl()) && origin.equals(preferences.getString(CERT_ORIGIN, ""))
+                        && fingerprint.equals(preferences.getString(CERT_DIGEST, ""))) diagnosticResult = result;
                 updateDiagnostics();
             });
         }, "dashboard-https-check").start();
     }
 
-    private static String probe(URI endpoint) {
+    private static String probe(URI endpoint, String origin, String fingerprint) {
         HttpsURLConnection connection = null;
         try {
-            connection = (HttpsURLConnection) new URL(endpoint.toASCIIString()).openConnection();
+            connection = (HttpsURLConnection) endpoint.toURL().openConnection();
+            RouterCertificate.configure(connection, endpoint, origin, fingerprint);
             connection.setConnectTimeout(5000);
             connection.setReadTimeout(5000);
             connection.setInstanceFollowRedirects(false);
             connection.setRequestMethod("HEAD");
-            return "HTTPS response from " + endpoint.getHost() + " · HTTP " + connection.getResponseCode();
+            int code = connection.getResponseCode();
+            String identity = !fingerprint.isEmpty() && RouterCertificate.origin(endpoint).equals(origin)
+                    ? " · Router certificate verified" : "";
+            return "HTTPS response from " + endpoint.getHost() + " · HTTP " + code + identity;
         } catch (SSLException e) {
-            return "TLS connection failed. Check the hostname and certificate.";
+            return fingerprint.isEmpty()
+                    ? "TLS verification failed. For a private router, set its verified certificate fingerprint."
+                    : "TLS verification failed. Check the saved router fingerprint and certificate dates.";
+        } catch (GeneralSecurityException e) {
+            return "Could not initialize secure certificate verification.";
         } catch (IOException e) {
             return "Connection failed · " + e.getClass().getSimpleName();
         } finally {

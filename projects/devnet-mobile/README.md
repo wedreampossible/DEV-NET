@@ -13,7 +13,9 @@ The default build inputs are `$PREFIX/share/java/android.jar` and `/system/frame
 Open the Android package installer from Termux and approve the install there.
 
 ```sh
-termux-open --view --content-type application/vnd.android.package-archive projects/devnet-mobile/build/wilko-devnet-mobile-0.1.0-debug.apk
+termux-open --view --content-type application/vnd.android.package-archive projects/devnet-mobile/build/wilko-devnet-mobile-0.1.1-debug.apk
 ```
 
 In the app, enter the landing page in **Settings**, save it, and tap **Open dashboard in browser**. A hostname without a scheme defaults to HTTPS. **Connection diagnostics** sends a certificate-validated HTTPS HEAD request. An HTTP status confirms that the server responded to that request. Use the browser to check the actual page.
+
+For a router with a private TLS certificate, open **Connection diagnostics → Router certificate** and enter the SHA-256 fingerprint of the router's public leaf certificate, obtained independently from the router administrator. The app binds it to the configured HTTPS host and port and checks the certificate dates on each request. Saving a different origin clears the pairing. To return to platform trust, clear the fingerprint and save. Chrome manages its own trust settings.
