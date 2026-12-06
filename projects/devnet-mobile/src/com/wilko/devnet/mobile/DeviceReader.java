@@ -36,6 +36,12 @@ final class DeviceReader {
         pin = prefs.getString("certificate_sha256", "");
     }
 
+    JSONObject traffic(String id) throws Exception {
+        return call(id, "devnet.traffic", "snapshot", new JSONObject());
+    }
+
+    String identity() { return origin + "\n" + pinOrigin + "\n" + pin; }
+
     static final class Denied extends IOException {
         Denied(String operation) { super(operation); }
     }
@@ -148,7 +154,7 @@ final class DeviceReader {
             nextAliasLookup = now + 60000;
             // Use the dashboard's public RPC contract for optional local names.
             try {
-                JSONObject known = call(id, "devnet.traffic", "snapshot", new JSONObject()).getJSONObject("devices");
+                JSONObject known = traffic(id).getJSONObject("devices");
                 for (Iterator<String> it = known.keys(); it.hasNext();) {
                     JSONObject item = known.getJSONObject(it.next());
                     if (item.isNull("mac") || item.isNull("name")) continue;
