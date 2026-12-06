@@ -4,6 +4,8 @@ import * as ubus from 'ubus';
 import * as uloop from 'uloop';
 
 const keep = 50, max_age = 86400, idle = 20, max_pending = 1024;
+// An in-progress TCP tuple can disappear for a scan and return with cumulative counters.
+const tcp_gap = 12;
 let tracked = {}, records = [], serial = 0, boot = '', healthy = false, partial = false;
 const generation = sprintf('%d-%d', time(), clock(true)[1]);
 
@@ -173,6 +175,9 @@ function consume(sample, wall) {
     let now = sample.seconds, fresh = {};
     for (let f in sample.flows) {
         let key = join('|',slice(f,0,6)), r = tracked[key];
+        let dev = sample.devices?.[f[0]];
+        if (r?.missing && (now-r.seen > tcp_gap || (dev?.mac && r.mac && r.mac != dev.mac)))
+            r = null;
         if (r && (f[6] < r.rx || f[7] < r.tx || (r.ended && !f[8]))) {
             journal(r,'tuple replaced',wall); remember(r,'last-seen');
             r = null;
@@ -180,12 +185,13 @@ function consume(sample, wall) {
         if (!r) r = {sequence:++serial, id:generation+'-'+serial, client:f[0], ip:f[1], sport:f[2],
             port:f[3], proto:f[4], wan:f[5], rx:0, tx:0, first:now, firstWall:wall, active:now, stamp:wall, status:null,
             loggedRx:baseline?f[6]:0, loggedTx:baseline?f[7]:0};
+        if (r.missing && !f[8] && r.status == 'last-seen' && now-r.active < idle) resume(r);
+        delete r.missing;
         if (f[6] > r.rx) {
             if (r.status != 'closed') resume(r);
             r.active = now; r.stamp = wall;
         }
         r.rx = f[6]; r.tx = f[7]; r.seen = now; r.ended = f[8];
-        let dev = sample.devices?.[r.client];
         if (dev?.name) r.device = dev.name;
         if (dev?.mac) r.mac = dev.mac;
         let hint = sample.names?.[r.ip];
@@ -204,8 +210,11 @@ function consume(sample, wall) {
     let capacity = max_pending - length(keys(fresh));
     for (let key,r in tracked) {
         if (fresh[key]) continue;
-        if (!partial) { journal(r,'last seen',wall); remember(r,'last-seen'); }
-        else if (capacity > 0 && now-r.seen <= 120) {
+        if (!partial && !r.missing) {
+            journal(r,'last seen',wall); remember(r,'last-seen'); r.missing = true;
+        }
+        let retain = r.missing ? r.proto == 'tcp' && !r.ended && now-r.seen <= tcp_gap : now-r.seen <= 120;
+        if (capacity > 0 && retain) {
             fresh[key] = r; capacity--;
         }
     }
