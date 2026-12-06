@@ -85,6 +85,7 @@ if [ -f "$cfg/release.sha256" ]; then cp -p "$cfg/release.sha256" backups/releas
 publish(){
     tmp=$(mktemp "${2%/*}/.media.XXXXXX"); cp "$1" "$tmp"; chmod "$3" "$tmp"; mv -f "$tmp" "$2"
 }
+gate=
 restore(){
     rc=$?; trap - EXIT HUP INT TERM
     if [ "$rc" != 0 ]; then
@@ -98,6 +99,7 @@ restore(){
         if [ "$previous" = 1 ]; then [ "$was_enabled" = 0 ] || "$svc" enable; [ "$was_on" = 0 ] || "$svc" start; fi
         /etc/init.d/rpcd reload || :
     fi
+    if [ -n "$gate" ]; then rm -f "$gate/guest.sock" "$gate/nearby.sock"; rmdir "$gate"; fi
     rm -rf "$d";exit "$rc"
 }
 # Leave established uploads, playback and downloads on the old worker until
@@ -109,16 +111,16 @@ if [ "$was_on" = 1 ]; then
         awk -v a="$sockdir/guest.sock" -v b="$sockdir/nearby.sock" '($8==a || $8==b) && $6!="01" {busy=1} END{exit !busy}' /proc/net/unix
     }
     if connected; then echo 'Media connections are in use; retry when idle.' >&2; exit 75; fi
-    test "$(stat -c %d "$d")" = "$(stat -c %d "$sockdir")"
+    gate=$(mktemp -d "$sockdir/.upgrade.XXXXXX")
     unfence() {
         rc=$?; trap - EXIT HUP INT TERM
         for scope in guest nearby; do
-            if [ -S "$d/$scope.sock" ]; then mv "$d/$scope.sock" "$sockdir/$scope.sock"; fi
+            if [ -S "$gate/$scope.sock" ]; then mv "$gate/$scope.sock" "$sockdir/$scope.sock"; fi
         done
-        rm -rf "$d"; exit "$rc"
+        rmdir "$gate"; rm -rf "$d"; exit "$rc"
     }
     trap unfence EXIT; trap 'exit 1' HUP INT TERM
-    for scope in guest nearby; do test -S "$sockdir/$scope.sock"; mv "$sockdir/$scope.sock" "$d/$scope.sock"; done
+    for scope in guest nearby; do test -S "$sockdir/$scope.sock"; mv "$sockdir/$scope.sock" "$gate/$scope.sock"; done
     if connected; then echo 'Media connection arrived; retry when idle.' >&2; exit 75; fi
 fi
 trap restore EXIT; trap 'exit 1' HUP INT TERM
