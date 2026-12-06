@@ -111,7 +111,39 @@ func descend(base *os.Root, folder string, device uint64) (*os.Root, error) {
 	}
 	return dir, nil
 }
+func releaseRoot() (*os.Root, error) {
+	data, err := os.ReadFile("/proc/self/mountinfo")
+	if err != nil {
+		return nil, err
+	}
+	mounts := 0
+	for _, line := range strings.Split(string(data), "\n") {
+		f := strings.Fields(line)
+		if len(f) < 10 {
+			continue
+		}
+		if strings.HasPrefix(f[4], "/mnt/nas/") {
+			return nil, os.ErrPermission
+		}
+		if f[4] == "/mnt/nas" && f[3] == "/" && f[2] == "179:3" && f[len(f)-3] == "ext4" && f[len(f)-2] == "/dev/mmcblk0p3" {
+			mounts++
+		}
+	}
+	if mounts != 1 {
+		return nil, errors.New("App storage is offline")
+	}
+	base, err := os.OpenRoot("/mnt/nas")
+	if err != nil {
+		return nil, err
+	}
+	defer base.Close()
+	return descend(base, "DEV-NET-Apps", card)
+}
 func library(name string) (*os.Root, error) {
+	if name == "Apps" {
+		// This release directory and its parent are root-owned. The guest worker can only read them.
+		return releaseRoot()
+	}
 	where, ok := exports[name]
 	if !ok {
 		return nil, os.ErrNotExist

@@ -152,6 +152,13 @@ public final class MainActivity extends Activity {
         String url = dashboardUrl();
         addText(page, url.isEmpty() ? "Set the landing page URL in Settings." :
                 "Dashboard host · " + DashboardUrl.parse(url).getHost(), 17, MUTED);
+        if (url.isEmpty()) {
+            addButton(page, "Connect to the shared DEV-NET router", () -> {
+                preferences.edit().putString(URL_KEY, "https://100.110.245.99:8443/smartwan/").apply();
+                show(Section.DASHBOARD);
+                HubLinks.open(this, false, "");
+            });
+        }
         LinearLayout tabs = new LinearLayout(this);
         page.addView(tabs);
         tabs.addView(makeButton("Files", () -> HubLinks.open(this, false, "")), new LinearLayout.LayoutParams(0, -2, 1));

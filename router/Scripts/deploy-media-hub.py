@@ -25,6 +25,7 @@ DEST = {
     "media/qr.js": WEB + "wilko/qr.js",
     "media/qr-LICENSE.txt": WEB + "wilko-dashboard/qr-LICENSE.txt",
     "media/acl.json": "/usr/share/rpcd/acl.d/devnet-media.json",
+    "media/publish-apk.sh": "/usr/libexec/devnet-publish-apk",
     "media/service": "/etc/init.d/devnet-media",
     "media/launcher": "/usr/libexec/rpcd/devnet.files",
     "media/cgi": "/www/cgi-bin/devnet-media",
@@ -145,7 +146,7 @@ def main():
                 if not src.startswith("bin/") and blob != (HERE / "Dashboard" / src).read_bytes():
                     raise ValueError("Rebuild the bundle before deploying " + name)
                 key = "asset-" + str(i); files[key] = blob
-                mode = "0755" if src in ("media/service", "media/launcher", "bin/devnet-media") else "0644"
+                mode = "0755" if src in ("media/publish-apk.sh", "media/service", "media/launcher", "bin/devnet-media") else "0644"
                 targets.append(f"{key} {dest} {mode} {BASE.get(name, '-')} {BEFORE_USB_METER.get(name, '-')}\n")
                 released.append(hashlib.sha256(blob).hexdigest() + "  " + dest + "\n")
         files["targets"] = "".join(targets).encode()

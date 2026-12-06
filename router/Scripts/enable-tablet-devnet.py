@@ -26,7 +26,11 @@ keydir=/etc/devnet-tablet-ssh
 service=/etc/init.d/devnet-tablet-ssh
 [ ! -L "$service" ] && [ ! -L "$keydir" ] && [ ! -L "$keydir/authorized_keys" ]
 if [ -e "$service" ]; then
-    cmp service "$service"; cmp authorized_keys "$keydir/authorized_keys"
+    cmp service "$service"
+    if [ -f "$keydir/publisher.pub" ]; then
+        cat "$keydir/publisher.pub" >>authorized_keys
+    fi
+    cmp authorized_keys "$keydir/authorized_keys"
 else
     [ ! -e "$keydir" ]
     # A new install owns these paths. Remove only this install on a failed check.

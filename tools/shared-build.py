@@ -16,7 +16,7 @@ import uuid
 ROOT = Path(__file__).resolve().parents[1]
 REMOTES = {"git@github.com:wedreampossible/DEV-NET.git", "https://github.com/wedreampossible/DEV-NET.git"}
 OUTPUT = {
-    "mobile": Path("projects/devnet-mobile/build/wilko-devnet-mobile-0.1.8-debug.apk"),
+    "mobile": Path("projects/devnet-mobile/build/devnet-mobile-0.1.9.apk"),
     "router": Path("router/build/devnet-router-arm64.tar.gz"),
 }
 SOURCE_ROOTS = ("router/Scripts/", "projects/devnet-mobile/", "scripts/", "tools/")
@@ -161,6 +161,10 @@ def build(target):
         print("Build receipt:", receipt, flush=True)
     publish()
     print("Shared on GitHub:", read("rev-parse", "HEAD"), flush=True)
+    if target == "mobile" and result.returncode == 0:
+        config = Path.home() / ".config/devnet/apk-publisher.json"
+        if config.is_file():
+            subprocess.run([sys.executable, str(ROOT / "tools/publish-mobile.py"), str(out), str(config)], check=True)
     return result.returncode
 
 

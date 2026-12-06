@@ -13,7 +13,7 @@ The default build inputs are `$PREFIX/share/java/android.jar` and `/system/frame
 Open the Android package installer from Termux and approve the install there.
 
 ```sh
-termux-open --view --content-type application/vnd.android.package-archive projects/devnet-mobile/build/wilko-devnet-mobile-0.1.8-debug.apk
+termux-open --view --content-type application/vnd.android.package-archive projects/devnet-mobile/build/devnet-mobile-0.1.9.apk
 ```
 
 In the app, enter the landing page in **Settings**, save it, and tap **Open dashboard in browser**. A hostname without a scheme defaults to HTTPS. **Connection diagnostics** sends a certificate-validated HTTPS HEAD request. An HTTP status confirms that the server responded to that request. Use the browser to check the actual page.
