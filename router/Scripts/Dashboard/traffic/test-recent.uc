@@ -50,3 +50,28 @@ sample(80,[a,testFlow('192.168.1.3','203.0.113.2',41004)]);
 check(length(groupList(80))==3,'separate time windows and devices');
 check(index(cell('<b>|\n'),'|')<0 && index(cell('<b>'),'&#60;')>=0,'unsafe Markdown');
 print('PASS multi-server group, exact totals, repeated samples, device and time isolation, Markdown escapes\n');
+
+// Replay a complete scan missing the middle of one TCP transfer. The closing
+// observation contains cumulative bytes, including bytes seen before the gap.
+feed(0,[],null);
+feed(4,[flow(3456776,17050,false)],['download.example']);
+feed(8,[],null);
+let gapId=records[0].id;
+feed(12,[flow(4306677,21546,true)],null);
+row=groupList(12)[0];
+check(length(records)==1 && records[0].id==gapId && records[0].status=='closed','split TCP after single gap');
+check(row.host=='download.example' && row.count==1 && row.rx==4306677 && row.tx==21546,'double-counted TCP bytes');
+check(groups[row.id].servers['203.0.113.1'].rx==4306677,'double-counted server bytes');
+feed(16,[],null);
+feed(20,[flow(9000,300,false,42001)],null);
+feed(24,[],null);
+feed(28,[flow(9000,300,false,42001)],null);
+check(!length(filter(records,r=>r.sport==42001)),'live TCP remained listed as missing');
+feed(32,[],null);
+feed(36,[flow(100,20,true,42001)],null);
+check(length(filter(records,r=>r.sport==42001))==2,'merged a reused tuple with lower counters');
+feed(40,[flow(1000,30,false,42002)],null);
+feed(44,[],null);
+feed(60,[flow(1500,70,true,42002)],null);
+check(length(filter(records,r=>r.sport==42002))==2,'merged across long gap');
+print('PASS transient TCP disappearance, retained DNS, cumulative bytes, active return and tuple reuse\n');
