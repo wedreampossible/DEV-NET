@@ -271,7 +271,53 @@ func lanProxy() error {
 		TLSConfig: &tls.Config{Certificates: []tls.Certificate{pair}, MinVersion: tls.VersionTLS12}}
 	return server.ServeTLS(l, "", "")
 }
+
+// Reuse the media worker's role authentication for private dashboard peers whose
+// Tailscale grant permits 8443 but not the separate public media listener.
+func privateUpdate(w http.ResponseWriter, r *http.Request) {
+	admin, err := url.Parse(endpoints().Admin)
+	role := r.URL.Query().Get("role")
+	lib, _ := mediaRole(role)
+	if err != nil || r.TLS == nil || admin.Hostname() == "" || os.Getenv("SERVER_ADDR") != admin.Hostname() || lib == "" {
+		http.NotFound(w, r)
+		return
+	}
+	op := r.URL.Query().Get("op")
+	query := url.Values{"op": {op}}
+	switch {
+	case r.Method == "GET" && (op == "app-version" || op == "app-release"):
+	case r.Method == "POST" && op == "login":
+		r.Body = http.MaxBytesReader(w, r.Body, 1024)
+	case r.Method == "GET" && op == "file":
+		query.Set("release", "android")
+		query.Set("name", apkName)
+		query.Set("sha256", r.URL.Query().Get("sha256"))
+	default:
+		http.NotFound(w, r)
+		return
+	}
+	proxy := httputil.ReverseProxy{Rewrite: func(req *httputil.ProxyRequest) {
+		req.Out.URL = &url.URL{Scheme: "http", Host: "localhost", Path: "/media/" + role + "/", RawQuery: query.Encode()}
+		req.Out.Host = "localhost"
+		req.Out.Header = make(http.Header)
+		if op == "login" {
+			req.Out.Header.Set("Content-Type", req.In.Header.Get("Content-Type"))
+			req.Out.Header.Set("X-Devnet-Login", req.In.Header.Get("X-Devnet-Login"))
+		}
+		if cookie, err := req.In.Cookie("devnet_media_" + role); err == nil {
+			req.Out.AddCookie(cookie)
+		}
+	}, Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{Timeout: 3 * time.Second}).DialContext(ctx, "unix", runDir+"/guest.sock")
+	}}}
+	proxy.ServeHTTP(w, r)
+}
+
 func localGuest(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Get("update") == "android" {
+		privateUpdate(w, r)
+		return
+	}
 	ep, e := url.Parse(endpoints().Local)
 	if e != nil || ep.Hostname() == "" || r.TLS == nil || os.Getenv("SERVER_ADDR") != ep.Hostname() {
 		http.NotFound(w, r)

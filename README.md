@@ -41,7 +41,7 @@ python3 tools/shared-build.py sync
 | Where | Command from the project root | Local build output |
 | --- | --- | --- |
 | Xubuntu laptop with Go, Node and Python 3.11+ | `sh router/build.sh` | `router/build/devnet-router-arm64.tar.gz` |
-| Samsung Termux with the Android toolchain and Python 3.11+ | `sh projects/devnet-mobile/build.sh` | `projects/devnet-mobile/build/devnet-mobile-0.2.3.apk` |
+| Samsung Termux with the Android toolchain and Python 3.11+ | `sh projects/devnet-mobile/build.sh` | `projects/devnet-mobile/build/devnet-mobile-0.2.4.apk` |
 
 Each command fetches the latest project, commits source changes, and builds a clean copy of that commit. Tracked edits and recognized source files are included automatically. For other new files, review and stage them with `git add -- <path>` or add local-only paths to your Git excludes. Each build publishes the source and a [dated build report](reports/builds/) with the result and source revision. Successful reports also give the output size and SHA-256. Open GitHub for the latest report, or run the sync command on the other device. A connection to GitHub is required for this workflow. If a push fails, run sync again to publish the saved commits. Overlapping edits require a normal Git merge.
 

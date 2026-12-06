@@ -21,11 +21,7 @@ import android.os.SystemClock;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.net.URL;
-import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -83,11 +79,19 @@ public final class UpdateAlerts extends JobService {
         long now = SystemClock.elapsedRealtime();
         if (lastCheck == 0 || now - lastCheck >= TimeUnit.MINUTES.toMillis(1)) {
             try {
-                JSONObject release = fetchVersion();
+                JSONObject release;
+                boolean privateRoute = false;
+                try {
+                    release = fetchVersion(SharedMediaActivity.libraryUrl("guest") + "?op=app-version");
+                } catch (IOException publicUnavailable) {
+                    release = fetchVersion(SharedRouter.updateUrl("guest") + "&op=app-version");
+                    privateRoute = true;
+                }
                 int code = release.getInt("code");
                 String version = release.getString("version");
                 if (code <= 0 || version.isEmpty() || version.length() > 64) return;
-                prefs.edit().putInt("code", code).putString("version", version).apply();
+                prefs.edit().putInt("code", code).putString("version", version)
+                        .putBoolean("private_updates", privateRoute).apply();
                 lastCheck = now;
             } catch (IOException | JSONException unavailable) {
                 // Keep the most recent verified offer while offline.
@@ -115,24 +119,10 @@ public final class UpdateAlerts extends JobService {
         prefs.edit().putInt("notified", code).apply();
     }
 
-    private static JSONObject fetchVersion() throws IOException, JSONException {
-        URL url = new URL(SharedMediaActivity.libraryUrl("guest") + "?op=app-version");
-        HttpsURLConnection connection = (HttpsURLConnection) url.openConnection();
-        connection.setInstanceFollowRedirects(false);
-        connection.setConnectTimeout(7000);
-        connection.setReadTimeout(7000);
-        connection.setUseCaches(false);
+    private static JSONObject fetchVersion(String url) throws IOException, JSONException {
+        HttpsURLConnection connection = SharedRouter.connect(url);
         try {
-            if (connection.getResponseCode() != 200) throw new IOException("Version unavailable");
-            try (InputStream input = connection.getInputStream()) {
-                ByteArrayOutputStream body = new ByteArrayOutputStream();
-                byte[] buffer = new byte[512];
-                for (int n; (n = input.read(buffer)) != -1;) {
-                    if (body.size() + n > 1024) throw new IOException("Invalid version response");
-                    body.write(buffer, 0, n);
-                }
-                return new JSONObject(new String(body.toByteArray(), StandardCharsets.UTF_8));
-            }
+            return SharedRouter.json(connection);
         } finally {
             connection.disconnect();
         }
