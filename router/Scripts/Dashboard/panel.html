@@ -1,11 +1,28 @@
 <div id="devnet-dashboard">
-  <section class="sw-shell" aria-label="DEV-NET SmartWAN dashboard">
+  <div class="sw-hub-head">
     <div class="sw-header">
       <span class="sw-brandmark" aria-hidden="true"><i></i><i></i><i></i></span>
-      <h1>DEV-NET</h1><span class="sw-product">SmartWAN</span>
+      <h1>DEV-NET</h1><span class="sw-product">Media NAS</span>
       <span class="sw-device-tag">GL-AXT1800</span>
     </div>
 
+    <nav class="sw-tabs" aria-label="DEV-NET panels"><a id="sw-tab-files" href="#files">Files</a><a id="sw-tab-network" href="#network">Network</a></nav>
+  </div>
+  <section id="sw-files" class="sw-files" aria-label="Files">
+    <section class="sw-file-card"><div class="sw-file-top"><h2>Files</h2><label>Library <select id="sw-library"><option>WILKO</option><option>STUDIO</option></select></label></div>
+      <div class="sw-file-top"><strong id="sw-folder-name">WILKO</strong><button type="button" id="sw-up-folder">Up one folder</button></div>
+      <div id="sw-file-rows"></div><button type="button" id="sw-file-more" hidden>Show more files</button><p id="sw-file-status" role="status"></p></section>
+    <section class="sw-file-card"><h2>Share this folder</h2><div class="sw-pass-form"><label>Access <select id="sw-pass-mode"><option value="read">Read only</option><option value="write">Read &amp; write</option></select></label>
+      <label>Reach <select id="sw-pass-scope"><option value="wifi">Router Wi-Fi only</option><option value="internet">Internet and router Wi-Fi</option></select></label>
+      <label>Expires in <select id="sw-pass-days"><option value="1">1 day</option><option value="7" selected>7 days</option><option value="30">30 days</option></select></label>
+      <button type="button" id="sw-issue-link" disabled>Create folder link</button></div><p class="sw-secondary">Anyone with the link gets the access you choose. <span id="sw-public-state"></span></p></section>
+    <section class="sw-file-card"><h2>Folder links</h2><div id="sw-passes"></div></section>
+    <details class="sw-file-card"><summary>Your dashboard &amp; history</summary><div class="sw-pass-form">
+      <label>On router Wi-Fi <input readonly id="sw-owner-local"></label><button type="button" id="sw-copy-local">Copy Wi-Fi address</button>
+      <label>Away · Tailscale <input readonly id="sw-owner-remote"></label><button type="button" id="sw-copy-remote">Copy private dashboard address</button>
+      <label><input type="checkbox" id="sw-history-toggle" disabled> Detailed traffic history</label><small id="sw-history-state"></small></div></details>
+  </section>
+  <section id="sw-network" class="sw-shell" aria-label="Network" hidden>
     <section class="sw-routing" aria-labelledby="sw-mode">
       <div class="sw-hero-top"><span class="sw-kicker">Internet routing</span><span class="sw-online" id="sw-online">Checking</span></div>
       <h2 id="sw-mode">Checking uplinks</h2>

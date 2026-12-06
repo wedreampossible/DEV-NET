@@ -164,7 +164,7 @@ function mountRecent(section) {
     }
     more.onclick=()=>{expanded=!expanded;draw();};
     async function refresh() {
-        if (pending || document.hidden || (attached && !section.isConnected)) return;
+        if (pending || section.closest("[hidden]") || document.hidden || (attached && !section.isConnected)) return;
         pending=true;
         try {
             const result=await recent();
@@ -292,7 +292,7 @@ function mount(host) {
     }
     idle.onchange=renderRows;
     async function refresh() {
-        if (busy || document.hidden || (attached && !host.isConnected)) return;
+        if (busy || section.closest("[hidden]") || document.hidden || (attached && !host.isConnected)) return;
         busy=true;
         try {
             const raw=await snapshot();

@@ -1,0 +1,7 @@
+{
+  "devnet-media": {
+    "description": "Browse DEV-NET storage and manage folder links",
+    "read": {"ubus": {"devnet.files": ["browse", "state"]}},
+    "write": {"ubus": {"devnet.files": ["create", "link", "update", "revoke", "history"]}}
+  }
+}

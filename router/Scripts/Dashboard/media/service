@@ -1,0 +1,13 @@
+#!/bin/sh /etc/rc.common
+START=99
+USE_PROCD=1
+start_service() {
+    mkdir -p /var/run/devnet-media || return 1
+    chown wilko-smb:wilko-smb /var/run/devnet-media && chmod 0700 /var/run/devnet-media || return 1
+    procd_open_instance
+    procd_set_param command /usr/libexec/devnet-media serve
+    procd_set_param user wilko-smb
+    procd_set_param group wilko-smb
+    procd_set_param respawn 60 3 5
+    procd_close_instance
+}

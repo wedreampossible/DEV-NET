@@ -160,3 +160,24 @@
 #devnet-dashboard .sw-usage-values {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
 #devnet-dashboard .sw-usage-values dt {color:var(--sub);font-size:13px}
 #devnet-dashboard .sw-usage-values dd {font:600 clamp(15px,2.3vw,23px)/1.5 var(--mono);overflow-wrap:anywhere}
+
+#devnet-dashboard .sw-hub-head,#devnet-dashboard .sw-files{max-width:1120px;margin:auto;padding:16px}
+#devnet-dashboard .sw-tabs,#devnet-dashboard .sw-file-top,#devnet-dashboard .sw-media-actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+#devnet-dashboard .sw-tabs{margin-top:16px;border-bottom:1px solid var(--line)}
+#devnet-dashboard .sw-tabs a{font-weight:650;color:var(--sub);padding:9px 18px;text-decoration:none;border-bottom:3px solid transparent}
+#devnet-dashboard .sw-tabs a[aria-current=page]{color:var(--accent);border-bottom-color:var(--accent)}
+#devnet-dashboard .sw-files{display:grid;gap:14px;align-items:start;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}
+#devnet-dashboard .sw-file-card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:clamp(14px,2vw,24px);min-width:0}
+#devnet-dashboard .sw-file-card h2{margin:0 0 12px;color:var(--ink);font-size:20px}
+#devnet-dashboard .sw-file-top{justify-content:space-between;margin-bottom:12px;overflow-wrap:anywhere}
+#devnet-dashboard .sw-file-row{display:flex;width:100%;justify-content:space-between;gap:8px;align-items:center;margin:0;padding:12px 2px;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;color:var(--ink)}
+#devnet-dashboard .sw-file-row strong,#devnet-dashboard .sw-pass strong{overflow-wrap:anywhere}
+#devnet-dashboard .sw-file-card small,#devnet-dashboard .sw-secondary{color:var(--sub);font-size:13px}
+#devnet-dashboard .sw-files button,#devnet-dashboard .sw-files select,#devnet-dashboard .sw-files input:not([type=checkbox]){min-height:38px;max-width:100%;font:inherit}
+#devnet-dashboard .sw-files button{cursor:pointer}#devnet-dashboard .sw-pass-form{display:grid;gap:10px}
+#devnet-dashboard .sw-pass-form label{display:flex;flex-wrap:wrap;align-items:center;gap:7px;justify-content:space-between}
+#devnet-dashboard #sw-issue-link{background:var(--accent);color:var(--on-accent);border:0;border-radius:8px;padding:10px}
+#devnet-dashboard .sw-pass{display:grid;gap:8px;padding:12px 0;border-bottom:1px solid var(--line)}
+#devnet-dashboard .sw-file-card summary{cursor:pointer;font-size:16px;font-weight:650}#devnet-dashboard details[open] .sw-pass-form{margin-top:12px}
+#devnet-dashboard [hidden]{display:none!important}
+@media(max-width:760px){#devnet-dashboard .sw-files{grid-template-columns:1fr}#devnet-dashboard .sw-hub-head,#devnet-dashboard .sw-files{padding:10px}}
