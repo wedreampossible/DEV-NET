@@ -37,12 +37,6 @@ func (g guest) active(id, secret string) (Pass, bool) {
 	ok := e == nil && allowed(p) && (!g.remote || p.Remote) && len(secret) == 48 && subtle.ConstantTimeCompare([]byte(p.Secret), []byte(secret)) == 1
 	return p, ok
 }
-func cookiePath(g guest) string {
-	if g.remote {
-		return "/"
-	}
-	return "/cgi-bin/devnet-media"
-}
 func (g guest) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "no-referrer")
@@ -83,7 +77,7 @@ func (g guest) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	defer base.Close()
 	if op == "session" && r.Method == "POST" {
-		http.SetCookie(w, &http.Cookie{Name: key, Value: secret, Path: cookiePath(g), HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode, Expires: time.Unix(p.Until, 0)})
+		http.SetCookie(w, &http.Cookie{Name: key, Value: secret, Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode, Expires: time.Unix(p.Until, 0)})
 		respond(w, map[string]bool{"ok": true})
 		return
 	}

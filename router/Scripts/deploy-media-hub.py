@@ -150,7 +150,7 @@ def main():
                 released.append(hashlib.sha256(blob).hexdigest() + "  " + dest + "\n")
         files["targets"] = "".join(targets).encode()
         files["release"] = "".join(released).encode()
-        files["endpoints"] = json.dumps({"Local":f"https://{lan}/cgi-bin/devnet-media", "Public":f"https://{dns}:10000/", "Admin":f"https://{ts}:8443/smartwan/"}).encode()
+        files["endpoints"] = json.dumps({"Local":f"https://{lan}:9443/", "LocalAdmin":f"https://{lan}/smartwan/", "Public":f"https://{dns}:10000/", "Admin":f"https://{ts}:8443/smartwan/"}).encode()
         files["payload.sha"] = "".join(hashlib.sha256(v).hexdigest()+"  "+k+"\n" for k,v in files.items()).encode()
         packet = io.BytesIO()
         with tarfile.open(fileobj=packet, mode="w") as t:
