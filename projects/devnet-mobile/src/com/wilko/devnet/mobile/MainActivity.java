@@ -135,6 +135,7 @@ public final class MainActivity extends Activity {
                 addButton(page, "Guest · Watch videos", () -> openSharedMedia("guest"));
                 addButton(page, "DEV-MAN STUDIO · Work media", () -> openSharedMedia("studio"));
                 addButton(page, "Router tools", () -> show(Section.ROUTER));
+                addButton(page, "App updates", this::openUpdates);
                 break;
             case ROUTER:
                 showDashboard();
@@ -156,6 +157,24 @@ public final class MainActivity extends Activity {
 
     private void openSharedMedia(String library) {
         startActivity(new Intent(this, SharedMediaActivity.class).putExtra("library",library));
+    }
+
+    private void openUpdates() {
+        for (String role : new String[]{"guest", "studio"}) {
+            String cookies = android.webkit.CookieManager.getInstance().getCookie(SharedMediaActivity.libraryUrl(role));
+            if (cookies != null && cookies.contains("devnet_media_" + role + "=")) {
+                openUpdates(role);
+                return;
+            }
+        }
+        new AlertDialog.Builder(this).setTitle("Sign in for app updates")
+                .setItems(new String[]{"Guest", "DEV-MAN STUDIO"},
+                        (dialog, which) -> openUpdates(which == 0 ? "guest" : "studio")).show();
+    }
+
+    private void openUpdates(String role) {
+        startActivity(new Intent(this, SharedMediaActivity.class)
+                .putExtra("library", role).putExtra("updates", true));
     }
 
     private void showDashboard() {

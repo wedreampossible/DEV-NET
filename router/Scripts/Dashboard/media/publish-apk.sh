@@ -21,6 +21,7 @@ trap 'exit 1' HUP INT TERM
 head -c "$((length + 1))" > "$tmp"
 [ "$(wc -c < "$tmp")" -eq "$length" ]
 echo "$SSH_ORIGINAL_COMMAND  $tmp" | sha256sum -cs -
+/usr/libexec/devnet-media check-publish "$tmp" DEV-NET-latest.apk
 chmod 0644 "$tmp"
 mv -f "$tmp" DEV-NET-latest.apk
 echo "$SSH_ORIGINAL_COMMAND"

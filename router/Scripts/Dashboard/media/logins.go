@@ -197,6 +197,10 @@ func (m *mediaLogins) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Sign in to open this library", 401)
 		return
 	}
+	if op == "app-release" || (op == "file" && r.URL.Query().Get("release") == "android") {
+		serveAppRelease(w, r, op == "app-release")
+		return
+	}
 	p := Pass{Library: lib, Folder: folder, FolderInode: a.Inode, Mode: a.Mode, Until: s.Expires.Unix(), Enabled: true}
 	m.guest.content(w, r, p, func() bool {
 		current, err := m.account(role)
