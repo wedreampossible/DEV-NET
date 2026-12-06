@@ -6,7 +6,7 @@ platform_jar=${ANDROID_JAR:-${PREFIX:-/usr}/share/java/android.jar}
 framework=${ANDROID_FRAMEWORK_APK:-/system/framework/framework-res.apk}
 build="$PWD/build"
 state=${DEVNET_SIGNING_DIR:-"$PWD/.local"}
-apk="$build/devnet-mobile-0.2.2.apk"
+apk="$build/devnet-mobile-0.2.3.apk"
 
 for tool in javac jar keytool aapt2 d8 zipalign apksigner python3 flock; do
     command -v "$tool" >/dev/null || { echo "Missing build tool: $tool" >&2; exit 1; }
@@ -33,7 +33,8 @@ release = {"package": manifest.get("package"), "code": int(manifest.attrib[andro
            "version": manifest.attrib[android+"versionName"]}
 Path(sys.argv[1]).write_text(json.dumps(release) + "\n")
 PYMETA
-aapt2 link -A "$work/assets" -I "$framework" --manifest AndroidManifest.xml -o "$work/base.apk"
+aapt2 compile --dir res -o "$work/resources.zip"
+aapt2 link -A "$work/assets" -I "$framework" --manifest AndroidManifest.xml -o "$work/base.apk" "$work/resources.zip"
 javac -Xlint:-options --release 8 -classpath "$platform_jar:$work/libs/*" -d "$work/classes" src/com/wilko/devnet/mobile/*.java
 jar --create --file "$work/classes.jar" --date=2000-01-01T00:00:00Z -C "$work/classes" .
 d8 --min-api 26 --lib "$platform_jar" --output "$work/dex" "$work/classes.jar" "$work"/libs/*.jar

@@ -58,7 +58,11 @@ public final class MainActivity extends Activity {
     private Section current;
     private EditText urlField;
     private TextView diagnosticStatus;
-    private Button diagnosticButton;
+    private Button diagnosticButton, updateButton;
+    private SharedPreferences alerts;
+    private final SharedPreferences.OnSharedPreferenceChangeListener alertListener = (prefs, key) -> {
+        if (updateButton != null) updateButton.setText(UpdateAlerts.label(this));
+    };
     private boolean checking;
     private String diagnosticResult;
 
@@ -68,12 +72,45 @@ public final class MainActivity extends Activity {
         getWindow().setStatusBarColor(BACKGROUND);
         getWindow().setNavigationBarColor(BACKGROUND);
         preferences = getSharedPreferences("devnet", MODE_PRIVATE);
+        alerts = getSharedPreferences(UpdateAlerts.PREFS, MODE_PRIVATE);
+        UpdateAlerts.prepare(this);
         diagnosticResult = saved == null ? null : saved.getString("diagnostic");
         show(saved == null ? Section.DASHBOARD : Section.valueOf(saved.getString("section")));
         if (urlField != null && saved != null) {
             urlField.setText(saved.getString("draft", dashboardUrl()));
         }
         if (saved != null) scroll.post(() -> scroll.scrollTo(0, saved.getInt("scroll")));
+        if (saved == null && UpdateAlerts.ACTION.equals(getIntent().getAction())) {
+            openUpdates();
+        } else if (saved == null && android.os.Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(UpdateAlerts.POST) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                && !alerts.getBoolean("asked", false)) {
+            alerts.edit().putBoolean("asked", true).apply();
+            requestPermissions(new String[]{UpdateAlerts.POST}, 226);
+        }
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (UpdateAlerts.ACTION.equals(intent.getAction())) openUpdates();
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        alerts.registerOnSharedPreferenceChangeListener(alertListener);
+        if (updateButton != null) updateButton.setText(UpdateAlerts.label(this));
+        UpdateAlerts.onOpen(this);
+    }
+
+    @Override protected void onStop() {
+        alerts.unregisterOnSharedPreferenceChangeListener(alertListener);
+        super.onStop();
+    }
+
+    @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] grants) {
+        super.onRequestPermissionsResult(request, permissions, grants);
+        if (request == 226) UpdateAlerts.onOpen(this);
     }
 
     @Override
@@ -111,6 +148,7 @@ public final class MainActivity extends Activity {
         urlField = null;
         diagnosticStatus = null;
         diagnosticButton = null;
+        updateButton = null;
         scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(BACKGROUND);
@@ -135,7 +173,7 @@ public final class MainActivity extends Activity {
                 addButton(page, "Guest · Watch videos", () -> openSharedMedia("guest"));
                 addButton(page, "DEV-MAN STUDIO · Work media", () -> openSharedMedia("studio"));
                 addButton(page, "Router tools", () -> show(Section.ROUTER));
-                addButton(page, "App updates", this::openUpdates);
+                updateButton = addButton(page, UpdateAlerts.label(this), this::openUpdates);
                 break;
             case ROUTER:
                 showDashboard();

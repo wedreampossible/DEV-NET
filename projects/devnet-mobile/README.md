@@ -13,7 +13,7 @@ The default build inputs are `$PREFIX/share/java/android.jar` and `/system/frame
 Open the Android package installer from Termux and approve the install there.
 
 ```sh
-termux-open --view --content-type application/vnd.android.package-archive projects/devnet-mobile/build/devnet-mobile-0.2.2.apk
+termux-open --view --content-type application/vnd.android.package-archive projects/devnet-mobile/build/devnet-mobile-0.2.3.apk
 ```
 
 In the app, enter the landing page in **Settings**, save it, and tap **Open dashboard in browser**. A hostname without a scheme defaults to HTTPS. **Connection diagnostics** sends a certificate-validated HTTPS HEAD request. An HTTP status confirms that the server responded to that request. Use the browser to check the actual page.
@@ -42,3 +42,5 @@ On the wired owner laptop, use `python3 router/Scripts/set-media-login.py guest`
 ## App updates
 
 Tap **App updates** on the home screen or inside a signed-in Guest or Studio library. The router reads the version from the signed APK on its microSD. When a newer version is available, tap **Update to…**, then **Install update** and confirm in Android. Settings and sign-ins on the device are preserved by an in-place installation. Older apps use the update page in their library for a one-time APK download.
+
+Starting with 0.2.3, DEV-NET checks the router’s published version when the app opens and schedules an hourly Android background check while connected. Allow notifications to receive one alert per newer version. Tap it to open App updates. Android may defer background checks to save battery. The home-screen App updates button also shows an available version when system notifications are off. Checking the version works before sign-in. Downloading and installing still use the existing media login and Android installer.

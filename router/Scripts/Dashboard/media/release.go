@@ -26,7 +26,7 @@ type appRelease struct {
 
 // Read metadata from the same opened APK that will be served. Publishing renames
 // the complete file atomically, so a request cannot cross two releases.
-func readRelease(f *os.File, size int64) (appRelease, error) {
+func releaseHeader(f *os.File, size int64) (appRelease, error) {
 	var release appRelease
 	if size < 1 || size > maxAPKBytes {
 		return release, errors.New("invalid APK size")
@@ -45,6 +45,14 @@ func readRelease(f *os.File, size int64) (appRelease, error) {
 		release.Package != "com.wilko.devnet.mobile" || release.Code < 1 || release.Version == "" {
 		return release, errors.New("invalid release metadata")
 	}
+	return release, nil
+}
+
+func readRelease(f *os.File, size int64) (appRelease, error) {
+	release, err := releaseHeader(f, size)
+	if err != nil {
+		return release, err
+	}
 	h := sha256.New()
 	if _, err = io.Copy(h, io.NewSectionReader(f, 0, size)); err != nil {
 		return release, err
@@ -54,7 +62,7 @@ func readRelease(f *os.File, size int64) (appRelease, error) {
 	return release, nil
 }
 
-func serveAppRelease(w http.ResponseWriter, r *http.Request, metadata bool) {
+func serveAppRelease(w http.ResponseWriter, r *http.Request, op string) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
 		http.Error(w, "Read-only release", 405)
@@ -77,12 +85,21 @@ func serveAppRelease(w http.ResponseWriter, r *http.Request, metadata bool) {
 		http.Error(w, "Invalid release file", 503)
 		return
 	}
+	if op == "app-version" {
+		header, err := releaseHeader(f, info.Size())
+		if err != nil {
+			http.Error(w, "No published version available", 503)
+			return
+		}
+		respond(w, map[string]any{"code": header.Code, "version": header.Version})
+		return
+	}
 	release, err := readRelease(f, info.Size())
 	if err != nil {
 		http.Error(w, "The next app release is not ready", 503)
 		return
 	}
-	if metadata {
+	if op == "app-release" {
 		respond(w, release)
 		return
 	}
