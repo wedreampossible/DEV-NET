@@ -287,6 +287,12 @@ func privateUpdate(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.Method == "GET" && (op == "app-version" || op == "app-release"):
 	case r.Method == "POST" && op == "login":
+		// uhttpd's CGI adapter drops custom request headers. Require a native
+		// JSON POST; browsers cannot send cross-origin JSON without preflight.
+		if r.Header.Get("Content-Type") != "application/json" || r.Header.Get("Origin") != "" {
+			http.Error(w, "Native media sign-in required", http.StatusForbidden)
+			return
+		}
 		r.Body = http.MaxBytesReader(w, r.Body, 1024)
 	case r.Method == "GET" && op == "file":
 		query.Set("release", "android")
@@ -302,7 +308,7 @@ func privateUpdate(w http.ResponseWriter, r *http.Request) {
 		req.Out.Header = make(http.Header)
 		if op == "login" {
 			req.Out.Header.Set("Content-Type", req.In.Header.Get("Content-Type"))
-			req.Out.Header.Set("X-Devnet-Login", req.In.Header.Get("X-Devnet-Login"))
+			req.Out.Header.Set("X-Devnet-Login", "1")
 		}
 		if cookie, err := req.In.Cookie("devnet_media_" + role); err == nil {
 			req.Out.AddCookie(cookie)
