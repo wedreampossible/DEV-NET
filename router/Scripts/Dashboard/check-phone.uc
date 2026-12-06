@@ -14,6 +14,8 @@ let tabletFile=readfile(ARGV[6] || '/etc/wilko-smb/dashboard-tablet.json');
 let tab=tabletFile ? json(tabletFile) : null, tablet=null, tabletPorts={};
 let mediaFile=readfile(ARGV[7] || '/etc/wilko-smb/media-phone.json');
 let media=mediaFile ? json(mediaFile) : null, mediaPhone=null, mediaWeb=false, mediaLibrary=false;
+let adminFile=readfile(ARGV[8] || '/etc/devnet-oneplus-ssh/enrollment.json');
+let admin=adminFile ? json(adminFile) : null, adminPeer=false, adminSSH=false;
 let peers=0, laptop=null, studioPhone=null;
 for (let k in status.Peer || {}) {
     let p=status.Peer[k];
@@ -28,7 +30,12 @@ for (let k in status.Peer || {}) {
     if (pc && p.ID===pc.id && p.HostName=='wilko-pc' && lc(p.OS)=='linux' &&
         index(p.TailscaleIPs || [],pc.ip)>=0 && pc.ip!=phone && pc.ip!=router)
         laptop=pc.ip;
-    if (index(p.TailscaleIPs || [],phone)>=0 && p.HostName=='OnePlus 15' && lc(p.OS)=='android') peers++;
+    if (index(p.TailscaleIPs || [],phone)>=0 && p.HostName=='OnePlus 15' && lc(p.OS)=='android') {
+        peers++;
+        if (admin?.ip===phone && admin.id && p.ID===admin.id && admin.login &&
+            p.UserID===status.Self.UserID && !p.ShareeNode &&
+            lc(status.User?.[sprintf('%s',p.UserID)]?.LoginName || '')===admin.login) adminPeer=true;
+    }
     // A shared tailnet hides the peer's host name and OS. The control plane
     // still supplies its stable device ID, authenticated account and addresses.
     if (guest && guest.id && guest.login && p.ID===guest.id && p.ShareeNode===true &&
@@ -75,8 +82,13 @@ for (let r in map.PacketFilter) {
         if (!local(d.Net)) continue;
         if ((d.Net!=router+'/32' && d.Net!=router) || !length(r.Srcs || []) ||
             length(r.SrcCaps || []) || length(r.IPProto || [])!=1 || r.IPProto[0]!==6 ||
-            d.Ports?.First!==d.Ports?.Last || index([445,8443,2222,10000],d.Ports.First)<0) exit(1);
+            d.Ports?.First!==d.Ports?.Last || index([445,8443,2222,2223,10000],d.Ports.First)<0) exit(1);
         for (let src in r.Srcs) {
+            if (d.Ports.First===2223) {
+                if (!adminPeer || (src!=phone && src!=phone+'/32')) exit(1);
+                adminSSH=true;
+                continue;
+            }
             if (mediaPhone && (src==mediaPhone || src==mediaPhone+'/32')) {
                 if (d.Ports.First===8443) mediaWeb=true;
                 else if (d.Ports.First===10000) mediaLibrary=true;
@@ -102,7 +114,7 @@ for (let r in map.PacketFilter) {
     }
 }
 exit(smb && (ARGV[3]!='tablet' || (tabletPorts[445] && tabletPorts[8443] && tabletPorts[2222])) && (ARGV[3]!='dashboard' || dashboard) &&
-    (ARGV[3]!='media-phone' || (mediaWeb && mediaLibrary)) &&
+    (ARGV[3]!='media-phone' || (mediaWeb && mediaLibrary)) && (ARGV[3]!='oneplus-ssh' || adminSSH) &&
     (ARGV[3]!='studio' || studioSMB) && (ARGV[3]!='studio-admin' || (studioAdmin && studioSMB)) &&
     (ARGV[3]!='laptop' || (dashboard && laptopDashboard)) &&
     (ARGV[3]!='laptop-smb' || (dashboard && laptopDashboard && laptopSMB)) ? 0 : 1);

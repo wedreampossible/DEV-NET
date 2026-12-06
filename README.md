@@ -42,9 +42,15 @@ python3 tools/shared-build.py sync
 
 | Where | Command from the project root | Local build output |
 | --- | --- | --- |
-| Xubuntu laptop with Go, Node and Python 3.11+ | `sh router/build.sh` | `router/build/devnet-router-arm64.tar.gz` |
+| Xubuntu or OnePlus Termux with Go, Node and Python 3.11+ | `sh router/build.sh` | `router/build/devnet-router-arm64.tar.gz` |
 | Samsung Termux with the Android toolchain and Python 3.11+ | `sh projects/devnet-mobile/build.sh` | `projects/devnet-mobile/build/devnet-mobile-0.2.4.apk` |
 
 Each command fetches the latest project, commits source changes, and builds a clean copy of that commit. Tracked edits and recognized source files are included automatically. For other new files, review and stage them with `git add -- <path>` or add local-only paths to your Git excludes. Each build publishes the source and a [dated build report](reports/builds/) with the result and source revision. Successful reports also give the output size and SHA-256. Open GitHub for the latest report, or run the sync command on the other device. A connection to GitHub is required for this workflow. If a push fails, run sync again to publish the saved commits. Overlapping edits require a normal Git merge.
 
-The router build runs the dashboard fixtures and Go tests, then packages the scripts and four Linux ARM64 helpers. Device deployment is a separate operation. The Android build signs and verifies the APK with the tablet's local development key. Build products, signing keys, operator backups and traffic logs stay on their respective devices.
+The router build runs the dashboard fixtures and Go tests, then packages the scripts and five Linux ARM64 helpers. Device deployment is a separate operation. The Android build signs and verifies the APK with the tablet's local development key. Build products, signing keys, operator backups and traffic logs stay on their respective devices.
+
+## Developing from the OnePlus
+
+Open **DEV-NET Codex** on the home screen to pull `main` and start Codex in `~/DEV-NET`. The landing page source is in `router/Scripts/Dashboard/`. From the repository root, run `python3 router/compile.py` for a local test build. Run `sh router/build.sh` when ready to publish reviewed changes and a build report for the other devices.
+
+The owner's private operations notes are in `~/WILKO-SmartWAN/` in Termux. For remote maintenance, connect Tailscale and use the enrolled device's `ssh devnet-router` alias. Each phone needs its own enrollment. Read the operator notes before deploying a change to the live router.

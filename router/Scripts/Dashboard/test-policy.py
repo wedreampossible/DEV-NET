@@ -56,7 +56,25 @@ with TemporaryDirectory() as tmp:
                              "TailscaleIPs":[studioip],"UserID":205,"ShareeNode":True}
     (work/"status").write_text(json.dumps(status))
     (work/"guest").write_text(json.dumps(studio))
+    owner = {"id":"node-oneplus", "ip":"100.118.6.33", "login":"owner@example.org"}
+    status["Self"]["UserID"] = 101
+    status["Peer"]["p"].update(ID=owner["id"], UserID=101)
+    status["User"]["101"] = {"LoginName":owner["login"]}
+    (work/"status").write_text(json.dumps(status))
+    ssh_rule = dict(rule, Dsts=[{"Net":"100.110.245.99/32", "Ports":{"First":2223,"Last":2223}}])
+    cases.extend([
+        ("OnePlus remote SSH enrolled", True, [rule,ssh_rule]),
+        ("other SSH source", False, [rule,dict(ssh_rule,Srcs=[pcip])]),
+        ("unbound phone ID for SSH", False, [rule,ssh_rule]),
+        ("no OnePlus SSH enrollment", False, [rule,ssh_rule]),
+    ])
     for label,accept,rules in cases:
+        if label=="OnePlus remote SSH enrolled":
+            (work/"owner-ssh").write_text(json.dumps(owner))
+        if label=="unbound phone ID for SSH":
+            (work/"owner-ssh").write_text(json.dumps(dict(owner,id="previous-phone")))
+        if label=="no OnePlus SSH enrollment":
+            (work/"owner-ssh").unlink()
         if label=="enrolled SMB enabled":
             (work/"pc").write_text(json.dumps({"id":"node-pc","ip":pcip,"smb":True}))
         if label=="different laptop ID":
@@ -71,7 +89,7 @@ with TemporaryDirectory() as tmp:
             (work/"guest").unlink()
         (work/"map").write_text(json.dumps({"PacketFilter":rules}))
         result=subprocess.run(["unshare","-Urm","--","sh","-ec",
-            'mount --make-rprivate /; mount --bind "$1" "$2/tmp"; exec chroot "$2" ucode /tmp/validator /tmp/status /tmp/prefs /tmp/map standard /tmp/pc /tmp/guest',
+            'mount --make-rprivate /; mount --bind "$1" "$2/tmp"; exec chroot "$2" ucode /tmp/validator /tmp/status /tmp/prefs /tmp/map standard /tmp/pc /tmp/guest /tmp/absent-tablet /tmp/absent-media /tmp/owner-ssh',
             "lab",tmp,str(root)],capture_output=True,text=True)
         if result.returncode!=int(not accept): raise SystemExit(f"{label}: {result.returncode} {result.stderr}")
         print("PASS",label)
