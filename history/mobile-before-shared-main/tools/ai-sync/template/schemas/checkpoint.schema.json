@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "apk": {
+      "additionalProperties": false,
+      "properties": {
+        "filename": {
+          "pattern": "^wilko-devnet-mobile-[0-9]+\\.[0-9]+\\.[0-9]+-debug\\.apk$",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[a-f0-9]{64}$",
+          "type": "string"
+        },
+        "size_bytes": {
+          "maximum": 199999999,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "version": {
+          "pattern": "^[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "version",
+        "sha256",
+        "filename",
+        "size_bytes"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
+    "build_results": {
+      "description": "The publisher applies additional content restrictions.",
+      "pattern": "^[ -~]{1,500}$",
+      "type": "string"
+    },
+    "checkpoint_id": {
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "type": "string"
+    },
+    "completed_work": {
+      "items": {
+        "description": "The publisher applies additional content restrictions.",
+        "pattern": "^[ -~]{1,500}$",
+        "type": "string"
+      },
+      "maxItems": 30,
+      "type": "array"
+    },
+    "device": {
+      "enum": [
+        "mobile",
+        "desktop"
+      ]
+    },
+    "files_changed": {
+      "items": {
+        "pattern": "^(?:AGENTS\\.md|PROJECT-STATE\\.md|ROADMAP\\.md|CHANGELOG\\.md|\\.gitignore|reports/devnet-mobile-build-[0-9]{3}\\.md|projects/devnet-mobile/(?:AndroidManifest\\.xml|README\\.md|build\\.sh|src/com/wilko/devnet/mobile/[A-Za-z][A-Za-z0-9]*\\.java))$",
+        "type": "string"
+      },
+      "maxItems": 30,
+      "type": "array"
+    },
+    "git_commit": {
+      "pattern": "^[a-f0-9]{40}$",
+      "type": "string"
+    },
+    "next_action": {
+      "description": "The publisher applies additional content restrictions.",
+      "pattern": "^[ -~]{1,500}$",
+      "type": "string"
+    },
+    "task": {
+      "description": "The publisher applies additional content restrictions.",
+      "pattern": "^[ -~]{1,500}$",
+      "type": "string"
+    },
+    "test_results": {
+      "items": {
+        "description": "The publisher applies additional content restrictions.",
+        "pattern": "^[ -~]{1,500}$",
+        "type": "string"
+      },
+      "maxItems": 30,
+      "type": "array"
+    },
+    "timestamp_utc": {
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
+      "type": "string"
+    },
+    "unresolved_issues": {
+      "items": {
+        "description": "The publisher applies additional content restrictions.",
+        "pattern": "^[ -~]{1,500}$",
+        "type": "string"
+      },
+      "maxItems": 30,
+      "type": "array"
+    }
+  },
+  "required": [
+    "apk",
+    "build_results",
+    "checkpoint_id",
+    "completed_work",
+    "device",
+    "files_changed",
+    "git_commit",
+    "next_action",
+    "task",
+    "test_results",
+    "timestamp_utc",
+    "unresolved_issues"
+  ],
+  "title": "WILKO DevNet checkpoint",
+  "type": "object"
+}
