@@ -12,9 +12,16 @@ let guestFile=readfile(ARGV[5] || '/etc/wilko-smb/studio-phone.json');
 let guest=guestFile ? json(guestFile) : null;
 let tabletFile=readfile(ARGV[6] || '/etc/wilko-smb/dashboard-tablet.json');
 let tab=tabletFile ? json(tabletFile) : null, tablet=null, tabletPorts={};
+let mediaFile=readfile(ARGV[7] || '/etc/wilko-smb/media-phone.json');
+let media=mediaFile ? json(mediaFile) : null, mediaPhone=null, mediaWeb=false, mediaLibrary=false;
 let peers=0, laptop=null, studioPhone=null;
 for (let k in status.Peer || {}) {
     let p=status.Peer[k];
+    if (media && media.id && media.login && p.ID===media.id && lc(p.OS)=='android' &&
+        p.UserID===status.Self.UserID && !p.ShareeNode &&
+        lc(status.User?.[sprintf('%s', p.UserID)]?.LoginName || '')===media.login &&
+        index(p.TailscaleIPs || [],media.ip)>=0 && index([phone,router,pc?.ip,guest?.ip,tab?.ip],media.ip)<0)
+        mediaPhone=media.ip;
     if(tab && tab.id===p.ID && p.HostName=='Galaxy Tab S8 Ultra 5G' && lc(p.OS)=='android' &&
         p.UserID===status.Self.UserID && !p.ShareeNode && lc(status.User?.[p.UserID]?.LoginName || '')===tab.login &&
         index(p.TailscaleIPs || [],tab.ip)>=0 && index([phone,router,pc?.ip,guest?.ip],tab.ip)<0) tablet=tab.ip;
@@ -68,8 +75,15 @@ for (let r in map.PacketFilter) {
         if (!local(d.Net)) continue;
         if ((d.Net!=router+'/32' && d.Net!=router) || !length(r.Srcs || []) ||
             length(r.SrcCaps || []) || length(r.IPProto || [])!=1 || r.IPProto[0]!==6 ||
-            d.Ports?.First!==d.Ports?.Last || index([445,8443,2222],d.Ports.First)<0) exit(1);
+            d.Ports?.First!==d.Ports?.Last || index([445,8443,2222,10000],d.Ports.First)<0) exit(1);
         for (let src in r.Srcs) {
+            if (mediaPhone && (src==mediaPhone || src==mediaPhone+'/32')) {
+                if (d.Ports.First===8443) mediaWeb=true;
+                else if (d.Ports.First===10000) mediaLibrary=true;
+                else exit(1);
+                continue;
+            }
+            if (d.Ports.First===10000) exit(1);
             if (tablet && (src==tablet || src==tablet+'/32')) {
                 tabletPorts[d.Ports.First]=true;
             } else if (d.Ports.First===2222) exit(1);
@@ -88,6 +102,7 @@ for (let r in map.PacketFilter) {
     }
 }
 exit(smb && (ARGV[3]!='tablet' || (tabletPorts[445] && tabletPorts[8443] && tabletPorts[2222])) && (ARGV[3]!='dashboard' || dashboard) &&
+    (ARGV[3]!='media-phone' || (mediaWeb && mediaLibrary)) &&
     (ARGV[3]!='studio' || studioSMB) && (ARGV[3]!='studio-admin' || (studioAdmin && studioSMB)) &&
     (ARGV[3]!='laptop' || (dashboard && laptopDashboard)) &&
     (ARGV[3]!='laptop-smb' || (dashboard && laptopDashboard && laptopSMB)) ? 0 : 1);
