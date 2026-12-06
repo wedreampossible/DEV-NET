@@ -13,13 +13,13 @@ The default build inputs are `$PREFIX/share/java/android.jar` and `/system/frame
 Open the Android package installer from Termux and approve the install there.
 
 ```sh
-termux-open --view --content-type application/vnd.android.package-archive projects/devnet-mobile/build/wilko-devnet-mobile-0.1.2-debug.apk
+termux-open --view --content-type application/vnd.android.package-archive projects/devnet-mobile/build/wilko-devnet-mobile-0.1.3-debug.apk
 ```
 
 In the app, enter the landing page in **Settings**, save it, and tap **Open dashboard in browser**. A hostname without a scheme defaults to HTTPS. **Connection diagnostics** sends a certificate-validated HTTPS HEAD request. An HTTP status confirms that the server responded to that request. Use the browser to check the actual page.
 
 For a router with a private TLS certificate, open **Connection diagnostics → Router certificate** and enter the SHA-256 fingerprint of the router's public leaf certificate, obtained independently from the router administrator. The app binds it to the configured HTTPS host and port and checks the certificate dates on each request. Saving a different origin clears the pairing. To return to platform trust, clear the fingerprint and save. Chrome manages its own trust settings.
 
-**NAS Files** browses the WILKO share at the saved dashboard host on SMB port 445. Enable Tailscale and file sharing, then connect with your WILKO share login. Folders open in DEV-NET. Tap a file to open it in a compatible Android viewer. The viewer receives a seekable, read-only stream and can request just the parts it needs. The app protects the saved password with Android Keystore and scopes the login to the router host. **Sign out** clears it from the app.
+**NAS Files** browses the WILKO share at the saved dashboard host on SMB port 445. Enable Tailscale and file sharing, then connect with your WILKO share login. Folders open in DEV-NET. Videos open directly in VLC when it is installed. Other files open in a compatible Android viewer. DEV-NET keeps the SMB transfer active while the viewer reads the file. The viewer receives a seekable, read-only stream and can request just the parts it needs. The app protects the saved password with Android Keystore and scopes the login to the router host. **Sign out** clears it from the app.
 
 The Android build uses SMBJ and the Java libraries pinned in `dependencies.sha256`. The first build fills a verified Maven cache under `~/.cache/devnet-mobile/maven/`. License texts are included in the APK assets.

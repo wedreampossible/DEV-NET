@@ -182,6 +182,13 @@ public final class NasActivity extends Activity {
             Intent open = new Intent(Intent.ACTION_VIEW).setDataAndType(file, NasProvider.mime(file));
             open.setClipData(ClipData.newRawUri(item.name, file));
             open.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startForegroundService(new Intent(this, NasTransferService.class));
+            if (NasProvider.mime(file).startsWith("video/")) {
+                try {
+                    startActivity(new Intent(open).setPackage("org.videolan.vlc"));
+                    return;
+                } catch (ActivityNotFoundException ignored) { /* Use the installed video viewers. */ }
+            }
             try { startActivity(open); }
             catch (ActivityNotFoundException e) { Toast.makeText(this, "Install a viewer for this file type.", Toast.LENGTH_LONG).show(); }
         });

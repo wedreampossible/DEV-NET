@@ -67,12 +67,14 @@ public final class NasProvider extends ContentProvider {
         for (String name : path) if (!NasClient.validName(name)) throw new FileNotFoundException("Invalid path");
         HandlerThread io = new HandlerThread("devnet-file");
         io.start();
+        RemoteFile transfer = new RemoteFile(login, path, io);
+        NasTransferService.fileOpened();
         try {
             StorageManager storage = getContext().getSystemService(StorageManager.class);
             return storage.openProxyFileDescriptor(ParcelFileDescriptor.MODE_READ_ONLY,
-                    new RemoteFile(login, path, io), new Handler(io.getLooper()));
+                    transfer, new Handler(io.getLooper()));
         } catch (IOException | RuntimeException e) {
-            io.quitSafely();
+            transfer.onRelease();
             throw new FileNotFoundException("Could not open file descriptor");
         }
     }
@@ -84,6 +86,7 @@ public final class NasProvider extends ContentProvider {
         NasClient client;
         File file;
         long length = -1;
+        boolean released;
 
         RemoteFile(NasLogin login, List<String> path, HandlerThread io) {
             this.login = login;
@@ -135,12 +138,15 @@ public final class NasProvider extends ContentProvider {
             } catch (Exception e) { throw ioError("read", e); }
         }
 
-        @Override public void onRelease() {
+        @Override public synchronized void onRelease() {
+            if (released) return;
+            released = true;
             try { if (file != null) file.close(); }
             catch (RuntimeException ignored) { /* The remote end may already have closed. */ }
             finally {
                 if (client != null) client.close();
                 io.quitSafely();
+                NasTransferService.fileClosed();
             }
         }
     }
