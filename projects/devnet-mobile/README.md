@@ -1,4 +1,4 @@
-# WILKO DevNet Mobile
+# DEV-NET Mobile
 
 Build 001 uses native Java and the installed Termux tools. The APK declares Android 8.0 or later and targets API 34. The tablet build uses the installed API 28 class stubs and the Android 15 framework resource table.
 
@@ -31,3 +31,10 @@ Tap a device for a 60-second graph of observed download and upload speeds. While
 **Recent connections** below the device graph shows downloads the router observed closing or becoming idle. Tap a website to see its server IPs and the received, sent and combined network bytes. The view uses the router’s recent history (up to 50 groups across the router over the past 24 hours) and includes only groups attributed to the selected MAC address. Unknown or ambiguous sites are listed by server IP.
 
 The Android build uses SMBJ and the Java libraries pinned in `dependencies.sha256`. The first build fills a verified Maven cache under `~/.cache/devnet-mobile/maven/`. License texts are included in the APK assets.
+
+
+## Shared media logins
+
+Open **Guest** to sign in and stream videos from **WILKO / Guest Videos**. Open **DEV-MAN STUDIO** to sign in to **STUDIO / Work Media**. Both use the public HTTPS media endpoint on Wi-Fi or cellular. **Router tools** opens the owner's existing private controls. An Android update comes from the Apps folder on the router.
+
+On the wired owner laptop, use `python3 router/Scripts/set-media-login.py guest` or `python3 router/Scripts/set-media-login.py studio --mode write` to set a new shared password. Studio also supports `read` or `add` permissions. A password change invalidates that role's existing sessions. Sign-ins expire after eight hours or a restart of the media service.

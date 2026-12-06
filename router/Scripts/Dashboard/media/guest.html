@@ -18,7 +18,9 @@ function say(s){$('message').textContent=s}function btn(s,fn){const b=document.c
 function size(n){if(n<1024)return n+' B';let i=0;while(n>=1024&&i<4){n/=1024;i++}return n.toFixed(1)+' '+['B','KiB','MiB','GiB','TiB'][i]}
 function draw(x){
  const row=document.createElement('div');row.className='row';const name=document.createElement('span');name.className='name';name.textContent=x.name;row.append(name);
- if(x.dir){row.append(btn('Open folder',()=>openFolder(dir?dir+'/'+x.name:x.name)))}else{
+ if(x.dir){row.append(btn('Open folder',()=>openFolder(dir?dir+'/'+x.name:x.name)));
+ if(role==='studio'&&mode==='write')row.append(btn('Delete empty folder',async()=>{if(confirm('Delete the empty folder '+x.name+'?')){await call('remove',{name:x.name},{method:'POST',headers:{'X-Devnet-Write':'1'}});await openFolder(dir)}}))
+ }else{
  const s=document.createElement('small');s.textContent=size(x.size);row.append(s);
  if(/\.(mp4|webm|mov|m4v|ogv|mp3|m4a|ogg|wav)$/i.test(x.name)){row.append(btn('Play',()=>{const v=document.createElement(/\.(mp3|m4a|ogg|wav)$/i.test(x.name)?'audio':'video');v.controls=true;v.playsInline=true;if(mode==='watch'){v.setAttribute('controlslist','nodownload');v.disablePictureInPicture=true}v.src=endpoint('file',{name:x.name,play:1});$('player').replaceChildren(v);return v.play()}))}
  if(mode!=='watch'){const a=document.createElement('a');a.href=endpoint('file',{name:x.name});a.textContent='Download';a.download=x.name;row.append(a)}

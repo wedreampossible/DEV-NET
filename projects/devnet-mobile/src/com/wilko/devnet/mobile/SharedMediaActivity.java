@@ -2,11 +2,7 @@ package com.wilko.devnet.mobile;
 
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
-import android.content.Context;
 import android.content.Intent;
-import android.net.ConnectivityManager;
-import android.net.Network;
-import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Bundle;
 import android.webkit.CookieManager;
@@ -28,40 +24,23 @@ public final class SharedMediaActivity extends Activity {
     private static final String HOST = "wilko-smartwan.tailf00386.ts.net";
     private static final int PORT = 10000;
     private static final int UPLOAD = 1, DOWNLOAD = 2;
-    private static final boolean GUEST_CELLULAR_ONLY = true;
     private boolean guest;
     private WebView browser;
     private ValueCallback<Uri[]> chooser;
     private Uri pendingDownload;
-    private ConnectivityManager connectivity;
-    private boolean monitoring;
-    private boolean resumed;
-
-    private final ConnectivityManager.NetworkCallback networkChanges = new ConnectivityManager.NetworkCallback() {
-        @Override public void onAvailable(Network n) { runOnUiThread(() -> refresh()); }
-        @Override public void onLost(Network n) { runOnUiThread(() -> refresh()); }
-        @Override public void onCapabilitiesChanged(Network n, NetworkCapabilities c) { runOnUiThread(() -> refresh()); }
-    };
-
     @Override protected void onCreate(Bundle data) {
         super.onCreate(data);
         guest = !"studio".equals(getIntent().getStringExtra("library"));
-        connectivity = (ConnectivityManager)getSystemService(Context.CONNECTIVITY_SERVICE);
         if (data != null) pendingDownload = data.getParcelable("download");
+        openLibrary();
     }
 
     @Override protected void onResume() {
-        super.onResume(); resumed = true;
-        if (guest && GUEST_CELLULAR_ONLY && !monitoring) {
-            connectivity.registerDefaultNetworkCallback(networkChanges);
-            monitoring = true;
-        }
-        refresh();
+        super.onResume();
         if (browser != null) browser.onResume();
     }
 
     @Override protected void onPause() {
-        resumed = false;
         if (browser != null) {
             browser.evaluateJavascript("document.querySelectorAll('video,audio').forEach(v=>v.pause())", null);
             browser.onPause();
@@ -74,12 +53,6 @@ public final class SharedMediaActivity extends Activity {
         state.putParcelable("download",pendingDownload);
     }
 
-    private boolean onCellular() {
-        NetworkCapabilities caps = connectivity.getNetworkCapabilities(connectivity.getActiveNetwork());
-        return caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
-                && !caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
-    }
-
     private String route() { return guest ? "/media/guest/" : "/media/studio/"; }
 
     private boolean trusted(Uri uri) {
@@ -87,18 +60,7 @@ public final class SharedMediaActivity extends Activity {
                 && uri.getPort() == PORT && uri.getUserInfo() == null && route().equals(uri.getEncodedPath());
     }
 
-    private void refresh() {
-        if (isFinishing() || isDestroyed()) return;
-        if (guest && GUEST_CELLULAR_ONLY && !onCellular()) {
-            TextView hint = new TextView(this);
-            hint.setTextSize(20);
-            hint.setPadding(40,64,40,40);
-            hint.setText("Guest videos use mobile data. Turn off Wi-Fi and turn on mobile data to watch.");
-            setContentView(hint);
-            discardBrowser();
-            return;
-        }
-        if (!resumed || browser != null) return;
+    private void openLibrary() {
         browser = new WebView(this);
         WebSettings settings = browser.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -186,7 +148,6 @@ public final class SharedMediaActivity extends Activity {
         if (browser!=null) {browser.stopLoading();browser.destroy();browser=null;}
     }
     @Override protected void onDestroy() {
-        if(monitoring)connectivity.unregisterNetworkCallback(networkChanges);
         setContentView(new TextView(this));
         discardBrowser();super.onDestroy();
     }
