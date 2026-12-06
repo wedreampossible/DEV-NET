@@ -5,3 +5,5 @@ Use this checkout for router and Android development. Before editing on either d
 Use `sh router/build.sh` on the laptop for a tested ARM64 bundle. Use `sh projects/devnet-mobile/build.sh` in Samsung Termux for the signed debug APK. Both commands publish the source revision and a Markdown build report to the shared main branch. Keep an existing device signing key in place. Review new files before staging. Preserve operator credentials, raw logs, backups and captured network data in local storage.
 
 The laptop's WILKO-SmartWAN workspace holds the device-specific operations records and deployment inputs. Check the owner's instructions there before any live change. Historical files under `history/` describe earlier workflows. Use the shared build commands above for current builds.
+
+Distribute Android releases through App updates and the single DEV-NET-latest.apk on the router microSD. WILKO has retired email distribution. Increment the Android version code for each release and verify the new APK is available on the router before announcing it.

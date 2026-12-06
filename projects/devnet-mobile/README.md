@@ -13,7 +13,7 @@ The default build inputs are `$PREFIX/share/java/android.jar` and `/system/frame
 Open the Android package installer from Termux and approve the install there.
 
 ```sh
-termux-open --view --content-type application/vnd.android.package-archive projects/devnet-mobile/build/devnet-mobile-0.2.1.apk
+termux-open --view --content-type application/vnd.android.package-archive projects/devnet-mobile/build/devnet-mobile-0.2.2.apk
 ```
 
 In the app, enter the landing page in **Settings**, save it, and tap **Open dashboard in browser**. A hostname without a scheme defaults to HTTPS. **Connection diagnostics** sends a certificate-validated HTTPS HEAD request. An HTTP status confirms that the server responded to that request. Use the browser to check the actual page.
@@ -38,3 +38,7 @@ The Android build uses SMBJ and the Java libraries pinned in `dependencies.sha25
 Open **Guest** to sign in and stream videos from **WILKO / Guest Videos**. Open **DEV-MAN STUDIO** to sign in to **STUDIO / Work Media**. Tap **Play in VLC** for a video in either library. If VLC is missing, choose **Install VLC** to open Google Play, then return and tap the video again. Both libraries use the public HTTPS media endpoint on Wi-Fi or cellular. **Router tools** opens the owner's existing private controls. An Android update comes from the Apps folder on the router.
 
 On the wired owner laptop, use `python3 router/Scripts/set-media-login.py guest` or `python3 router/Scripts/set-media-login.py studio --mode write` to set a new shared password. Studio also supports `read` or `add` permissions. A password change invalidates that role's existing sessions. Sign-ins expire after eight hours or a restart of the media service.
+
+## App updates
+
+Tap **App updates** on the home screen or inside a signed-in Guest or Studio library. The router reads the version from the signed APK on its microSD. When a newer version is available, tap **Update to…**, then **Install update** and confirm in Android. Settings and sign-ins on the device are preserved by an in-place installation. Older apps use the update page in their library for a one-time APK download.

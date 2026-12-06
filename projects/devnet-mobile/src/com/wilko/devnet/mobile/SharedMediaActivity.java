@@ -53,6 +53,11 @@ public final class SharedMediaActivity extends Activity {
         state.putParcelable("download",pendingDownload);
     }
 
+    static String libraryUrl(String role) {
+        if (!"guest".equals(role) && !"studio".equals(role)) throw new IllegalArgumentException("Unknown library");
+        return "https://" + HOST + ":" + PORT + "/media/" + role + "/";
+    }
+
     private String route() { return guest ? "/media/guest/" : "/media/studio/"; }
 
     private boolean trusted(Uri uri) {
@@ -63,7 +68,12 @@ public final class SharedMediaActivity extends Activity {
     private void openLibrary() {
         browser = new WebView(this);
         WebSettings settings = browser.getSettings();
-        settings.setUserAgentString(settings.getUserAgentString() + " DEVNET-VLC/1");
+        try {
+            int version = getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+            settings.setUserAgentString(settings.getUserAgentString() + " DEVNET-VLC/1 DEVNET-UPDATE/" + version);
+        } catch (android.content.pm.PackageManager.NameNotFoundException impossible) {
+            throw new IllegalStateException(impossible);
+        }
         settings.setJavaScriptEnabled(true);
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
@@ -74,6 +84,17 @@ public final class SharedMediaActivity extends Activity {
                 Uri url = request.getUrl();
                 if (!trusted(url)) return true;
                 String fragment = url.getFragment();
+                if ("install-update".equals(fragment)) {
+                    if (request.isForMainFrame() && request.hasGesture() && "GET".equals(request.getMethod())
+                            && "file".equals(url.getQueryParameter("op")) && "android".equals(url.getQueryParameter("release"))) {
+                        String digest = url.getQueryParameter("sha256");
+                        if (digest != null && digest.matches("[0-9a-f]{64}")) {
+                            startActivity(new Intent(SharedMediaActivity.this, UpdateActivity.class)
+                                    .putExtra("role", guest ? "guest" : "studio").putExtra("digest", digest));
+                        }
+                    }
+                    return true;
+                }
                 if (fragment != null && fragment.startsWith("vlc=")) {
                     if (request.isForMainFrame() && request.hasGesture() && "GET".equals(request.getMethod())
                             && "file".equals(url.getQueryParameter("op")) && "1".equals(url.getQueryParameter("play"))) {
@@ -106,7 +127,7 @@ public final class SharedMediaActivity extends Activity {
             catch (ActivityNotFoundException ex) { pendingDownload = null; }
         });
         setContentView(browser);
-        browser.loadUrl("https://" + HOST + ":" + PORT + route());
+        browser.loadUrl(libraryUrl(guest ? "guest" : "studio") + (getIntent().getBooleanExtra("updates", false) ? "#updates" : ""));
     }
 
     private void openVideo(Uri url, String sizeText) {

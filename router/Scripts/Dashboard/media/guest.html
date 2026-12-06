@@ -1,16 +1,42 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DEV-NET · Shared folder</title>
 <style>
 :root{color-scheme:dark;font:16px system-ui;background:#101a1d;color:#e7f3ed}*{box-sizing:border-box}main{max-width:54rem;margin:auto;padding:clamp(1rem,5vw,3rem)}header{border-bottom:1px solid #395450;padding:1rem 0}.brand{color:#8be0c2;font-weight:700;letter-spacing:.08em}h1{margin:.8rem 0 .4rem;font-size:clamp(1.8rem,5vw,2.6rem)}button,a{font:inherit;color:inherit}button,label.btn{background:#213632;border:1px solid #45635b;border-radius:.7rem;padding:.6rem .85rem;cursor:pointer}button:disabled{opacity:.6}a{color:#aeefd8}.row,.actions{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap}.row{padding:.8rem 0;border-bottom:1px solid #2b4440}.login{display:grid;gap:.8rem;max-width:24rem;margin:2rem 0}.login input{font:inherit;width:100%;box-sizing:border-box;border-radius:.6rem;border:1px solid #58736e;background:#18272b;color:#fff;padding:.75rem}.name{flex:1;overflow-wrap:anywhere;min-width:9rem}.meta,small{color:#b1c5bf}video,audio{max-width:100%;max-height:55vh;margin:.8rem 0}p:empty{display:none}[hidden]{display:none!important}#picker{max-width:100%}
-</style><main><header><span class="brand">DEV-NET</span><h1 id="title">Shared folder</h1><p id="detail" class="meta"></p></header><p id="message" role="status">Opening folder…</p><form id="signin" class="login" hidden><label>Password <input id="password" type="password" autocomplete="current-password" required maxlength="256"></label><button type="submit">Sign in</button></form><section id="browser" hidden><p><button id="logout" hidden>Sign out</button></p><p><button id="up">Up one folder</button> <span id="crumb"></span></p><div id="write" class="actions" hidden><label class="btn">Upload files <input id="picker" type="file" multiple hidden></label><button id="mkdir">New folder</button></div><div id="player"></div><div id="rows"></div><p><button id="more" hidden>Show more</button></p></section></main>
+</style><main><header><span class="brand">DEV-NET</span><h1 id="title">Shared folder</h1><p id="detail" class="meta"></p></header><p id="message" role="status">Opening folder…</p><form id="signin" class="login" hidden><label>Password <input id="password" type="password" autocomplete="current-password" required maxlength="256"></label><button type="submit">Sign in</button></form><section id="browser" hidden><p class="actions"><button id="logout" hidden>Sign out</button><button id="updates" hidden>App updates</button></p>
+<section id="release-panel" hidden><h2>App updates</h2><p id="release-info" role="status"></p><p><a id="release-download" hidden></a></p><button id="release-copy" hidden>Copy update page link</button></section><p><button id="up">Up one folder</button> <span id="crumb"></span></p><div id="write" class="actions" hidden><label class="btn">Upload files <input id="picker" type="file" multiple hidden></label><button id="mkdir">New folder</button></div><div id="player"></div><div id="rows"></div><p><button id="more" hidden>Show more</button></p></section></main>
 <script>
 'use strict';
 const $=id=>document.getElementById(id), id=new URL(location.href).searchParams.get('id');
 const role=location.pathname==='/media/guest/'?'guest':location.pathname==='/media/studio/'?'studio':'';
 const nativeVideo=role && navigator.userAgent.includes(' DEVNET-VLC/1');
 const roleName=role==='guest'?'Guest':'DEV-MAN STUDIO';
+const installed=Number((navigator.userAgent.match(/ DEVNET-UPDATE\/(\d+)/)||[])[1]) || 0;
+let updateRequest=0;
+async function checkRelease(){
+ const request=++updateRequest;
+ $('release-panel').hidden=false;$('release-download').hidden=true;$('release-copy').hidden=true;
+ $('release-info').textContent='Checking the router SD card…';
+ try{
+  const r=await call('app-release');if(request!==updateRequest)return;
+  const current=installed>=r.code, native=installed>0, oldGuest=role==='guest'&&!native&&/; wv\)/.test(navigator.userAgent);
+  $('release-info').textContent=current?(installed===r.code?'DEV-NET '+r.version+' is up to date.':'Your installed version is newer than the router release.'):
+    oldGuest?'To install DEV-NET '+r.version+' once, copy this page link, open it in Chrome, and sign in as Guest.':
+    native?'DEV-NET '+r.version+' is available.':'DEV-NET '+r.version+' is available. Download the APK, then open it in Downloads and choose Update.';
+  if(current)return;
+  if(oldGuest){$('release-copy').hidden=false;return}
+  const file=endpoint('file',{release:'android',name:'DEV-NET-latest.apk',sha256:r.sha256});
+  if(native)file.hash='install-update';
+  const a=$('release-download');a.href=file;a.textContent=native?'Update to '+r.version:'Download DEV-NET '+r.version;a.hidden=false;
+ }catch(e){if(request===updateRequest)$('release-info').textContent=e.message}
+}
+$('updates').onclick=checkRelease;
+$('release-copy').onclick=async()=>{
+ const link=location.origin+location.pathname+'#updates';
+ try{await navigator.clipboard.writeText(link);$('release-info').textContent='Copied. Paste the link in Chrome to download the update.'}
+ catch(e){$('release-info').textContent=link}
+};
 let dir='',next=-1,version=0,mode='read';
 function promptLogin(message){
-    version++;dir='';$('rows').replaceChildren();$('player').replaceChildren();$('browser').hidden=true;
+    updateRequest++;$('release-panel').hidden=true;version++;dir='';$('rows').replaceChildren();$('player').replaceChildren();$('browser').hidden=true;
     $('title').textContent=roleName;$('detail').textContent=role==='guest'?'Guest videos':'Work media';$('signin').hidden=false;say(message||'');
 }
 function endpoint(op,extra={}){const u=new URL(location.pathname,location.origin);u.search=new URLSearchParams({id,op,dir,...extra});return u}
@@ -31,7 +57,7 @@ function draw(x){
  if(mode==='write')row.append(btn('Delete',async()=>{if(confirm('Delete '+x.name+'?')){await call('remove',{name:x.name},{method:'POST',headers:{'X-Devnet-Write':'1'}});await openFolder(dir)}}))
  }$('rows').append(row)
 }
-async function load(skip){const v=version;const page=await call('list',{skip});if(v!==version)return;mode=page.mode;$('write').hidden=mode!=='add'&&mode!=='write';$('signin').hidden=true;$('logout').hidden=!role;$('title').textContent=role?roleName:page.name;$('detail').textContent=({read:'Read only',watch:'Watch videos',add:'View and add files',write:'Read & write'}[mode])+' · Expires '+new Date(page.until*1000).toLocaleString();$('browser').hidden=false;$('up').disabled=!dir;$('crumb').textContent=dir||page.name;page.items.forEach(draw);next=page.next;$('more').hidden=next<0;say(!skip&&!page.items.length?'This folder is empty.':'')}
+async function load(skip){const v=version;const page=await call('list',{skip});if(v!==version)return;mode=page.mode;$('write').hidden=mode!=='add'&&mode!=='write';$('signin').hidden=true;$('logout').hidden=!role;$('updates').hidden=!role;if(role && location.hash==='#updates' && $('release-panel').hidden)checkRelease();$('title').textContent=role?roleName:page.name;$('detail').textContent=({read:'Read only',watch:'Watch videos',add:'View and add files',write:'Read & write'}[mode])+' · Expires '+new Date(page.until*1000).toLocaleString();$('browser').hidden=false;$('up').disabled=!dir;$('crumb').textContent=dir||page.name;page.items.forEach(draw);next=page.next;$('more').hidden=next<0;say(!skip&&!page.items.length?'This folder is empty.':'')}
 async function openFolder(p){dir=p;version++;$('rows').replaceChildren();$('player').replaceChildren();await load(0)}
 $('up').onclick=()=>openFolder(dir.split('/').slice(0,-1).join('/')).catch(e=>say(e.message));$('more').onclick=()=>load(next).catch(e=>say(e.message));
 $('mkdir').onclick=async()=>{try{const name=prompt('Folder name');if(name){await call('mkdir',{name},{method:'POST',headers:{'X-Devnet-Write':'1'}});await openFolder(dir)}}catch(e){say(e.message)}};
