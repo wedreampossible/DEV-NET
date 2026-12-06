@@ -94,6 +94,11 @@ public final class MainActivity extends Activity {
     }
 
     private void show(Section section) {
+        if (section == Section.NAS) {
+            if (page == null) show(Section.DASHBOARD);
+            startActivity(new Intent(this, NasActivity.class));
+            return;
+        }
         current = section;
         urlField = null;
         diagnosticStatus = null;
@@ -126,9 +131,6 @@ public final class MainActivity extends Activity {
                 break;
             case DIAGNOSTICS:
                 showDiagnostics();
-                break;
-            case NAS:
-                addText(page, "Planned · Browsing the WILKO share", 17, MUTED);
                 break;
             case MEDIA:
                 addText(page, "Planned · Media browsing and playback", 17, MUTED);
@@ -167,7 +169,7 @@ public final class MainActivity extends Activity {
         LinearLayout row = null;
         for (int i = 0; i < links.length; i++) {
             Section link = links[i];
-            String label = i < 2 ? link.label : link.label + " · Planned";
+            String label = i < 3 ? link.label : link.label + " · Planned";
             if (!wide) {
                 addButton(page, label, () -> show(link));
                 continue;
