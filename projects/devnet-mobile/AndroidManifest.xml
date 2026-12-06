@@ -1,6 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.wilko.devnet.mobile"
-    android:versionCode="5" android:versionName="0.1.2">
+    android:versionCode="6" android:versionName="0.1.2">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
     <uses-permission android:name="android.permission.INTERNET" />
     <application android:label="WILKO DevNet Mobile"
