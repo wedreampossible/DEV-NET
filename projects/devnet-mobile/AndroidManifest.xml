@@ -1,10 +1,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.wilko.devnet.mobile"
-    android:versionCode="14" android:versionName="0.2.0">
+    android:versionCode="15" android:versionName="0.2.1">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <queries><package android:name="org.videolan.vlc" /></queries>
     <application android:label="DEV-NET"
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:allowBackup="false"
@@ -17,6 +18,8 @@
         <activity android:name=".SharedMediaActivity" android:exported="false" />
         <activity android:name=".MediaActivity" android:exported="false" />
         <activity android:name=".NasActivity" android:exported="false" />
+        <provider android:name=".SharedVideoProvider" android:authorities="com.wilko.devnet.mobile.sharedvideo"
+            android:exported="false" android:grantUriPermissions="true" />
         <provider android:name=".NasProvider" android:authorities="com.wilko.devnet.mobile.nas"
             android:exported="false" android:grantUriPermissions="true" />
         <activity android:name=".MainActivity" android:exported="true"

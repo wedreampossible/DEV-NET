@@ -6,7 +6,7 @@ platform_jar=${ANDROID_JAR:-${PREFIX:-/usr}/share/java/android.jar}
 framework=${ANDROID_FRAMEWORK_APK:-/system/framework/framework-res.apk}
 build="$PWD/build"
 state=${DEVNET_SIGNING_DIR:-"$PWD/.local"}
-apk="$build/devnet-mobile-0.2.0.apk"
+apk="$build/devnet-mobile-0.2.1.apk"
 
 for tool in javac jar keytool aapt2 d8 zipalign apksigner python3 flock; do
     command -v "$tool" >/dev/null || { echo "Missing build tool: $tool" >&2; exit 1; }

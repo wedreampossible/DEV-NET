@@ -9,7 +9,7 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 
-/** Keeps SMB available while another app is reading a user-selected file. */
+/** Keeps the file provider available while another app is reading a user-selected file. */
 public final class NasTransferService extends Service {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final String CHANNEL = "nas-file";
@@ -45,7 +45,7 @@ public final class NasTransferService extends Service {
         Notification status = new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(android.R.drawable.stat_sys_download)
                 .setContentTitle("DEV-NET · NAS Files")
-                .setContentText("Serving a file from WILKO")
+                .setContentText("Streaming a DEV-NET file")
                 .setOngoing(true).build();
         startForeground(445, status);
     }

@@ -63,6 +63,7 @@ public final class SharedMediaActivity extends Activity {
     private void openLibrary() {
         browser = new WebView(this);
         WebSettings settings = browser.getSettings();
+        settings.setUserAgentString(settings.getUserAgentString() + " DEVNET-VLC/1");
         settings.setJavaScriptEnabled(true);
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
@@ -70,7 +71,17 @@ public final class SharedMediaActivity extends Activity {
         CookieManager.getInstance().setAcceptThirdPartyCookies(browser, false);
         browser.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                return !trusted(request.getUrl());
+                Uri url = request.getUrl();
+                if (!trusted(url)) return true;
+                String fragment = url.getFragment();
+                if (fragment != null && fragment.startsWith("vlc=")) {
+                    if (request.isForMainFrame() && request.hasGesture() && "GET".equals(request.getMethod())
+                            && "file".equals(url.getQueryParameter("op")) && "1".equals(url.getQueryParameter("play"))) {
+                        openVideo(url, fragment.substring(4));
+                    }
+                    return true;
+                }
+                return false;
             }
         });
         browser.setWebChromeClient(new WebChromeClient() {
@@ -96,6 +107,26 @@ public final class SharedMediaActivity extends Activity {
         });
         setContentView(browser);
         browser.loadUrl("https://" + HOST + ":" + PORT + route());
+    }
+
+    private void openVideo(Uri url, String sizeText) {
+        String name = url.getQueryParameter("name");
+        if (name == null || name.isEmpty()) return;
+        long size;
+        try { size = Long.parseLong(sizeText); }
+        catch (NumberFormatException invalid) { return; }
+        if (size < 0) return;
+        Uri file = url.buildUpon().clearQuery().fragment(null)
+                .appendQueryParameter("op", "file")
+                .appendQueryParameter("dir", url.getQueryParameter("dir") == null ? "" : url.getQueryParameter("dir"))
+                .appendQueryParameter("name", name).appendQueryParameter("play", "1").build();
+        String cookie = CookieManager.getInstance().getCookie(file.toString());
+        if (cookie == null || cookie.isEmpty()) {
+            Toast.makeText(this, "Sign in to play this video.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        Uri selected = SharedVideoProvider.select(file, name, size, cookie);
+        VlcPlayer.open(this, selected, NasProvider.mime(name));
     }
 
     private void finishChooser(Uri[] selected) {
