@@ -419,7 +419,10 @@ return view.extend({
             let busy = false, pending = 0, snapshot = null;
             const allowed = !!L.hasViewPermission();
             const updateComparisonSplit = bindSpeedTest(el, allowed);
-            bindUsage(el);
+            rpc.list('wilko.usage').then(objects => {
+                if (objects && objects['wilko.usage']) bindUsage(el);
+                else el('usage-window').closest('section').hidden = true;
+            }).catch(() => { el('usage-window').closest('section').hidden = true; });
             L.require('wilko.traffic').then(module => module.mount(host)).catch(error => console.warn('Traffic timeline unavailable', error));
             bindAdminMenu();
             bindShareAddress(el);
