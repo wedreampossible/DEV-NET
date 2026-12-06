@@ -33,7 +33,7 @@ function mount(host,network){
     async function refreshState(){data=await value(state());const rows=get('passes');rows.replaceChildren();get('public-state').textContent=data.internetReady?'Internet links available':'Internet link service offline';
         get('history-toggle').checked=data.history;get('history-state').textContent=data.historyTask|| (data.history?'Recording':'Paused · saved history retained');
         get('history-toggle').disabled=data.historyTask==='Saving'||!L.hasViewPermission();
-        get('owner-local').value=new URL('/smartwan/',data.endpoints.Local).href;get('owner-remote').value=data.endpoints.Admin;
+        get('owner-local').value=data.endpoints.LocalAdmin;get('owner-remote').value=data.endpoints.Admin;
         if(!data.passes.length){rows.append(element('p','No active folder links.','sw-secondary'));return}
         for(const p of data.passes){const card=element('article',null,'sw-pass');
             card.append(element('strong',p.library+(p.folder?' / '+p.folder:'')),element('small',(p.enabled?'Enabled':'Paused')+' · '+(p.remote?'Internet and Wi-Fi':'Router Wi-Fi')+' · Expires '+new Date(p.until*1000).toLocaleDateString()));

@@ -2,12 +2,15 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"io"
 	"net"
 	"net/http"
 	"net/http/cgi"
+	"net/http/httputil"
 	"net/url"
 	"os"
 	"os/exec"
@@ -22,7 +25,7 @@ type Input struct {
 	Remote, Enabled           bool
 	Days, Skip                int
 }
-type Endpoints struct{ Local, Public, Admin string }
+type Endpoints struct{ Local, Public, Admin, LocalAdmin string }
 
 const settings = "/etc/devnet-media/endpoints.json"
 
@@ -212,45 +215,75 @@ func rpc(method string, a Input) (any, error) {
 	return nil, os.ErrInvalid
 }
 
+// uhttpd's CGI gateway omits Range. Terminate nearby TLS on the LAN interface
+// and proxy to the same unprivileged worker that serves the public folder UI.
+func lanProxy() error {
+	u, e := url.Parse(endpoints().Local)
+	if e != nil {
+		return e
+	}
+	if net.ParseIP(u.Hostname()).To4() == nil || u.Port() != "9443" {
+		return errors.New("Invalid LAN endpoint")
+	}
+	cert, e := os.ReadFile("/etc/uhttpd.crt")
+	if e != nil {
+		return e
+	}
+	key, e := os.ReadFile("/etc/uhttpd.key")
+	if e != nil {
+		return e
+	}
+	if block, _ := pem.Decode(cert); block == nil {
+		cert = pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert})
+	}
+	if block, _ := pem.Decode(key); block == nil {
+		key = pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: key})
+	}
+	pair, e := tls.X509KeyPair(cert, key)
+	if e != nil {
+		return e
+	}
+	cfg := net.ListenConfig{Control: func(_, _ string, c syscall.RawConn) error {
+		var err error
+		if e := c.Control(func(fd uintptr) {
+			err = syscall.SetsockoptString(int(fd), syscall.SOL_SOCKET, syscall.SO_BINDTODEVICE, "br-lan")
+		}); e != nil {
+			return e
+		}
+		return err
+	}}
+	l, e := cfg.Listen(context.Background(), "tcp4", u.Host)
+	if e != nil {
+		return e
+	}
+	proxy := &httputil.ReverseProxy{Rewrite: func(r *httputil.ProxyRequest) {
+		r.Out.URL.Scheme = "http"
+		r.Out.URL.Host = "localhost"
+		r.Out.Host = "localhost"
+	},
+		Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return (&net.Dialer{Timeout: 3 * time.Second}).DialContext(ctx, "unix", runDir+"/nearby.sock")
+		}}}
+	server := http.Server{Handler: proxy, ReadHeaderTimeout: 8 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10,
+		TLSConfig: &tls.Config{Certificates: []tls.Certificate{pair}, MinVersion: tls.VersionTLS12}}
+	return server.ServeTLS(l, "", "")
+}
 func localGuest(w http.ResponseWriter, r *http.Request) {
-	local, err := url.Parse(endpoints().Local)
-	if err != nil || local.Hostname() == "" || r.TLS == nil || os.Getenv("SERVER_ADDR") != local.Hostname() {
+	ep, e := url.Parse(endpoints().Local)
+	if e != nil || ep.Hostname() == "" || r.TLS == nil || os.Getenv("SERVER_ADDR") != ep.Hostname() {
 		http.NotFound(w, r)
 		return
 	}
-	tr := &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return (&net.Dialer{Timeout: 3 * time.Second}).DialContext(ctx, "unix", runDir+"/nearby.sock")
-	}}
-	defer tr.CloseIdleConnections()
-	req, err := http.NewRequestWithContext(r.Context(), r.Method, "http://localhost/?"+r.URL.RawQuery, r.Body)
-	if err != nil {
-		http.Error(w, "Bad request", 400)
-		return
-	}
-	req.ContentLength = r.ContentLength
-	for _, k := range []string{"Cookie", "Range", "If-Range", "Authorization", "X-Devnet-Write", "Content-Type"} {
-		if v := r.Header.Get(k); v != "" {
-			req.Header.Set(k, v)
-		}
-	}
-	resp, err := tr.RoundTrip(req)
-	if err != nil {
-		http.Error(w, "The file service is offline", 503)
-		return
-	}
-	defer resp.Body.Close()
-	for k, vs := range resp.Header {
-		if k == "Connection" || k == "Transfer-Encoding" {
-			continue
-		}
-		for _, v := range vs {
-			w.Header().Add(k, v)
-		}
-	}
-	w.WriteHeader(resp.StatusCode)
-	io.Copy(w, resp.Body)
+	ep.RawQuery = r.URL.RawQuery
+	http.Redirect(w, r, ep.String(), http.StatusTemporaryRedirect)
 }
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "lan-proxy" {
+		if lanProxy() != nil {
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) == 3 && os.Args[1] == "history-task" {
 		l, e := os.OpenFile("/var/lock/devnet-media-history.lock", os.O_CREATE|os.O_RDWR, 0600)
 		if e != nil {
