@@ -1,0 +1,162 @@
+#devnet-dashboard {
+    --ink: light-dark(#172c2b, #f0f6f5);
+    --sub: light-dark(#506663, #b3c4c1);
+    --panel: light-dark(#fff, #1a272a);
+    --canvas: light-dark(#f3f6f5, #101a1d);
+    --line: light-dark(#ccd9d5, #36494a);
+    --accent: light-dark(#116959, #8be0c2);
+    --on-accent: light-dark(#fff, #102b24);
+    --quiet: light-dark(#e4efea, #243b35);
+    --mint: #88e2bc;
+    --blue: #9acbf7;
+    --sans: "DM Sans", Inter, system-ui, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, monospace;
+    width: 100%; color: var(--ink); font: 400 14px/1.45 var(--sans);
+}
+#devnet-dashboard *, #devnet-dashboard *::before, #devnet-dashboard *::after {box-sizing:border-box}
+#devnet-dashboard [hidden] {display:none !important}
+#devnet-dashboard :is(h1,h2,p,dl,dd,summary) {margin:0; background:none; text-shadow:none; border:0}
+#devnet-dashboard .sw-shell {
+    margin: 12px auto; padding: clamp(14px, 2vw, 25px); width: min(100%, 1056px);
+    display: grid; gap: 14px; grid-template-columns: minmax(0,1fr);
+    grid-template-areas:"brand" "routing" "usage" "sharing" "balance" "speed" "storage";
+    border:1px solid var(--line); border-radius:22px; background:var(--canvas);
+}
+#devnet-dashboard .sw-shell > * {min-width:0}
+#devnet-dashboard .sw-header {grid-area:brand; display:flex; align-items:center; gap:10px; padding:1px 2px 5px}
+#devnet-dashboard .sw-brandmark {width:34px;height:34px;display:flex;align-items:center;justify-content:center;gap:2px;border-radius:9px;background:var(--accent);color:var(--on-accent)}
+#devnet-dashboard .sw-brandmark i {width:4px;background:currentColor;transform:skew(-16deg);height:10px}
+#devnet-dashboard .sw-brandmark i:nth-child(2) {height:18px}
+#devnet-dashboard .sw-brandmark i:last-child {height:14px}
+#devnet-dashboard h1 {font:750 clamp(22px,2.5vw,27px)/1 var(--sans);letter-spacing:-.055em;color:var(--ink)}
+#devnet-dashboard .sw-product {border-left:1px solid var(--line);padding-left:10px;color:var(--sub);font-size:13px}
+#devnet-dashboard .sw-device-tag {margin-left:auto;color:var(--sub);font:500 11px/1.2 var(--mono);white-space:nowrap}
+#devnet-dashboard :is(.sw-routing,.sw-usage,.sw-services,.sw-policy,.sw-speed,.sw-storage) {border-radius:15px}
+#devnet-dashboard .sw-routing {
+    grid-area:routing; padding:clamp(17px,2.3vw,26px); color:#f5fff8; background:
+        radial-gradient(ellipse at top right,#20595c88,transparent 65%),linear-gradient(115deg,#123a38,#122e35);
+    border:1px solid #35615e;
+}
+#devnet-dashboard .sw-hero-top {display:flex;align-items:center;justify-content:space-between;gap:8px}
+#devnet-dashboard .sw-kicker {font:600 11px/1.4 var(--mono);letter-spacing:.09em;text-transform:uppercase;color:#bddcd1}
+#devnet-dashboard .sw-online {display:flex;align-items:center;gap:6px;color:#e6f7ee;font-size:12px}
+#devnet-dashboard .sw-online::before {content:"";width:7px;height:7px;border-radius:50%;background:#a2aaa9}
+#devnet-dashboard .sw-online[data-active="true"]::before {background:var(--mint)}
+#devnet-dashboard .sw-routing h2 {font:650 clamp(25px,3.4vw,38px)/1.12 var(--sans);letter-spacing:-.045em;color:#f5fff8;margin:8px 0 20px}
+#devnet-dashboard .sw-providers {display:flex;justify-content:space-between;gap:8px}
+#devnet-dashboard .sw-providers>div {display:grid;gap:1px}
+#devnet-dashboard .sw-providers>div:last-child {text-align:right}
+#devnet-dashboard .sw-providers span {font-size:13px;color:#dfefeb}
+#devnet-dashboard .sw-providers strong {font:600 clamp(22px,2.5vw,28px)/1.1 var(--mono);color:var(--mint)}
+#devnet-dashboard .sw-providers>div:last-child strong {color:var(--blue)}
+#devnet-dashboard .sw-split {display:flex;overflow:hidden;background:#354c50;height:8px;border-radius:5px;margin:10px 0 6px}
+#devnet-dashboard .sw-split i {width:0;background:var(--mint)}
+#devnet-dashboard .sw-split i:last-child {background:var(--blue)}
+#devnet-dashboard .sw-caption {color:#c2d9d3;font-size:12px}
+#devnet-dashboard :is(.sw-usage,.sw-services,.sw-policy,.sw-speed,.sw-storage) {background:var(--panel);border:1px solid var(--line)}
+#devnet-dashboard :is(.sw-usage,.sw-services,.sw-speed) {padding:clamp(14px,2vw,22px)}
+#devnet-dashboard .sw-services {grid-area:sharing}
+#devnet-dashboard :is(.sw-usage,.sw-services,.sw-speed) h2 {font:650 19px/1.25 var(--sans);letter-spacing:-.035em;color:var(--ink)}
+#devnet-dashboard .sw-controls {margin-top:7px}
+#devnet-dashboard .sw-control {display:grid;grid-template-columns:30px minmax(0,1fr) 44px;gap:10px;align-items:center;min-height:62px;margin:0;cursor:pointer}
+#devnet-dashboard .sw-control+.sw-control {border-top:1px solid var(--line)}
+#devnet-dashboard .sw-service-icon {display:grid;place-items:center;width:30px;height:30px;background:var(--quiet);color:var(--accent);border-radius:8px}
+#devnet-dashboard .sw-service-icon svg {width:16px;height:16px}
+#devnet-dashboard .sw-copy {display:grid;gap:2px}
+#devnet-dashboard .sw-copy strong {font:650 15px/1.25 var(--sans);color:var(--ink)}
+#devnet-dashboard .sw-copy>span,#devnet-dashboard .sw-copy-feedback {font-size:12px;color:var(--sub)}
+#devnet-dashboard .sw-hit {display:grid;place-items:center;position:relative;width:44px;height:44px}
+#devnet-dashboard .sw-hit input {position:absolute;inset:0;z-index:1;cursor:pointer;margin:0;width:100%;height:100%;opacity:0}
+#devnet-dashboard .sw-track {background:light-dark(#788580,#566763);width:42px;height:24px;position:relative;border-radius:16px}
+#devnet-dashboard .sw-track::after {content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--on-accent)}
+#devnet-dashboard input:checked+.sw-track {background:var(--accent)}
+#devnet-dashboard input:checked+.sw-track::after {transform:translateX(18px)}
+#devnet-dashboard input:disabled+.sw-track {opacity:.52}
+#devnet-dashboard :is(button,input,select,summary):focus-visible,#devnet-dashboard input:focus-visible+.sw-track {outline:3px solid var(--accent);outline-offset:2px}
+#devnet-dashboard .sw-access {display:flex;align-items:flex-start;gap:6px;margin:4px 0 5px;color:var(--sub);font-size:13px}
+#devnet-dashboard .sw-access svg {flex:none;width:14px;height:14px;margin-top:2px}
+#devnet-dashboard button {margin:0;min-height:44px;padding:8px 14px;border:0;border-radius:9px;background:var(--accent);color:var(--on-accent);font:650 14px/1.3 var(--sans);cursor:pointer;text-shadow:none}
+#devnet-dashboard button:disabled {opacity:.55;cursor:default}
+#devnet-dashboard button.sw-copy-address {background:transparent;color:var(--accent);padding:4px 2px;text-decoration:underline;text-underline-offset:3px;margin-right:8px}
+#devnet-dashboard #sw-address {display:block;width:100%;font-family:var(--mono)}
+#devnet-dashboard .sw-note,#devnet-dashboard .sw-policy-note {font-size:13px;color:var(--sub);margin:7px 0}
+#devnet-dashboard :is(.sw-note,.sw-policy-note,.sw-speed-info):empty {display:none}
+#devnet-dashboard .sw-policy {grid-area:balance;align-self:start}
+#devnet-dashboard .sw-storage {grid-area:storage;align-self:start}
+#devnet-dashboard summary {display:flex;align-items:center;gap:8px;min-height:49px;padding:10px 16px;cursor:pointer;list-style:none;font:600 15px/1.4 var(--sans);color:var(--ink)}
+#devnet-dashboard summary::-webkit-details-marker {display:none}
+#devnet-dashboard summary svg {width:16px;height:16px;color:var(--sub)}
+#devnet-dashboard .sw-chevron {width:8px;height:8px;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:rotate(45deg);margin:-3px 3px 0 auto}
+#devnet-dashboard details[open]>summary .sw-chevron {transform:rotate(225deg);margin-top:4px}
+#devnet-dashboard .sw-policy-body,#devnet-dashboard .sw-metrics {padding:0 16px 12px}
+#devnet-dashboard .sw-policy label {color:var(--ink);font:550 14px/1.4 var(--sans)}
+#devnet-dashboard .sw-policy-links label,#devnet-dashboard .sw-policy-mode {display:flex;align-items:center;gap:8px;min-height:44px}
+#devnet-dashboard .sw-policy input[type=checkbox] {accent-color:var(--accent);width:18px;height:18px;margin:0}
+#devnet-dashboard .sw-policy small,#devnet-dashboard .sw-policy select {margin-left:auto}
+#devnet-dashboard .sw-policy small {font-size:12px;color:var(--sub)}
+#devnet-dashboard .sw-policy select {max-width:65%;min-height:36px}
+#devnet-dashboard .sw-policy input[type=range] {width:100%;display:block;accent-color:var(--accent);min-height:44px}
+#devnet-dashboard .sw-policy output {color:var(--accent);font:550 13px/1.4 var(--mono)}
+#devnet-dashboard .sw-speed {grid-area:speed}
+#devnet-dashboard .sw-speed-heading,#devnet-dashboard .sw-speed-action {display:flex;align-items:center;justify-content:space-between;gap:12px}
+#devnet-dashboard .sw-speed-heading span {font:500 12px/1.4 var(--mono);color:var(--sub)}
+#devnet-dashboard .sw-speed table {display:table;width:100%;table-layout:fixed;border:0;border-collapse:collapse;margin:10px 0;background:transparent}
+#devnet-dashboard .sw-speed thead {display:table-header-group}
+#devnet-dashboard .sw-speed tbody {display:table-row-group}
+#devnet-dashboard .sw-speed tr {display:table-row;background:transparent}
+#devnet-dashboard .sw-speed th,#devnet-dashboard .sw-speed td {display:table-cell;min-width:0;width:auto;margin:0;padding:7px 2px;border:0;text-align:center;vertical-align:middle;font:600 13px/1.25 var(--sans);color:var(--ink)}
+#devnet-dashboard .sw-speed tbody td {font:600 clamp(14px,1.8vw,19px)/1.4 var(--mono);font-variant-numeric:tabular-nums}
+#devnet-dashboard .sw-speed th[scope=row] {text-align:left;color:var(--sub)}
+#devnet-dashboard .sw-speed tbody tr {border-top:1px solid var(--line)}
+#devnet-dashboard .sw-speed small {font:500 12px/1.4 var(--sans);color:var(--sub)}
+#devnet-dashboard .sw-speed-action {justify-content:flex-start;flex-wrap:wrap;gap:4px 12px}
+#devnet-dashboard :is(.sw-speed-action span,.sw-speed-hint,.sw-speed-info,#sw-direct-info) {font-size:12px;color:var(--sub)}
+#devnet-dashboard .sw-speed-hint {margin:8px 0 0}
+#devnet-dashboard .sw-speed-info {margin:0 0 10px}
+#devnet-dashboard #sw-phone-speed {border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
+#devnet-dashboard .sw-metrics>div {display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:5px 0}
+#devnet-dashboard .sw-metrics dt {color:var(--sub)}
+#devnet-dashboard .sw-metrics dd {font:500 13px/1.4 var(--mono)}
+#sw-admin-toggle {display:none}
+@media (min-width:760px) {
+    #devnet-dashboard .sw-shell {grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"brand brand" "routing sharing" "balance sharing" "usage usage" "speed speed" "storage storage"}
+}
+@media (max-width:759px) {
+    body:has(#devnet-dashboard) header:has(#sw-admin-toggle) {display:flex;align-items:center;flex-wrap:wrap;height:auto;min-height:44px}
+    body:has(#devnet-dashboard) #sw-admin-toggle {display:inline-flex;align-items:center;min-height:44px;margin-left:auto;padding:0 12px;border:0;background:transparent;color:inherit;font:inherit;cursor:pointer}
+    body:has(#devnet-dashboard) #sw-admin-toggle[aria-expanded=false] + #topmenu {display:none !important}
+    body:has(#devnet-dashboard) #sw-admin-toggle[aria-expanded=true] + #topmenu {order:3;flex-basis:100%;width:100%}
+    body:has(#devnet-dashboard) header:has(#sw-admin-toggle) #indicators {display:none}
+}
+@media (max-width:390px) {
+    #devnet-dashboard .sw-shell {padding:12px;gap:10px}
+    #devnet-dashboard .sw-header {gap:6px}
+    #devnet-dashboard .sw-product {padding-left:7px}
+}
+
+#devnet-dashboard .sw-comparison {border-top:1px solid var(--line);margin-top:18px;padding-top:16px}
+#devnet-dashboard .sw-comparison h3 {margin:0;background:none;border:0;color:var(--ink);font:650 16px/1.3 var(--sans)}
+#devnet-dashboard #sw-compare-delta {color:var(--ink);font-weight:600}
+
+#devnet-dashboard .sw-large .sw-speed-action {margin:12px 0 7px}
+#devnet-dashboard .sw-large-grid {display:grid;gap:10px;align-items:center}
+#devnet-dashboard #sw-large-results[hidden] {display:none}
+#devnet-dashboard #sw-large-source {font-weight:600;color:var(--ink);margin:14px 0 4px}
+#devnet-dashboard #sw-large-plot svg {width:100%;height:auto;display:block;overflow:visible}
+#devnet-dashboard #sw-large-plot text {fill:var(--sub);font:12px var(--sans)}
+#devnet-dashboard #sw-large-plot line {stroke:var(--line);stroke-width:1}
+#devnet-dashboard .sw-large table th:first-child {width:45%;text-align:left}
+#devnet-dashboard .sw-key {display:inline-block;width:15px;border-top:3px solid;margin:0 5px 3px 0}
+#devnet-dashboard .sw-auto {color:light-dark(#00745b,#61e5ba)}
+#devnet-dashboard .sw-fixed {color:light-dark(#2259ab,#9cc6ff)}
+#devnet-dashboard .sw-usb {color:light-dark(#944b07,#ffb46f)}
+#devnet-dashboard .sw-key.sw-fixed {border-top-style:dashed}
+#devnet-dashboard .sw-key.sw-usb {border-top-style:dotted}
+@media(min-width:850px) {
+  #devnet-dashboard .sw-large-grid {grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:24px}
+}
+
+#devnet-dashboard .sw-usage {grid-area:usage}
+#devnet-dashboard .sw-usage-values {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+#devnet-dashboard .sw-usage-values dt {color:var(--sub);font-size:13px}
+#devnet-dashboard .sw-usage-values dd {font:600 clamp(15px,2.3vw,23px)/1.5 var(--mono);overflow-wrap:anywhere}

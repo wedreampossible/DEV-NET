@@ -1,0 +1,37 @@
+{
+  "wilko-smartwan-dashboard": {
+    "description": "View SmartWAN and manage WILKO sharing and phone access",
+    "read": {
+      "ubus": {
+        "wilko.dashboard": [
+          "status"
+        ],
+        "wilko.usage": ["status"],
+        "wilko.speed": [
+          "status"
+        ],
+        "wilko.uplinks": [
+          "status"
+        ]
+      }
+    },
+    "write": {
+      "ubus": {
+        "wilko.dashboard": [
+          "sharing_on",
+          "sharing_off",
+          "cellular_on",
+          "cellular_off"
+        ],
+        "wilko.speed": [
+          "start",
+          "compare",
+          "large"
+        ],
+        "wilko.uplinks": [
+          "set"
+        ]
+      }
+    }
+  }
+}

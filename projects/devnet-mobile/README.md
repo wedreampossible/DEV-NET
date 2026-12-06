@@ -1,0 +1,19 @@
+# WILKO DevNet Mobile
+
+Build 001 uses native Java and the installed Termux tools. The APK declares Android 8.0 or later and targets API 34. The tablet build uses the installed API 28 class stubs and the Android 15 framework resource table.
+
+From the workspace root:
+
+```sh
+sh projects/devnet-mobile/build.sh
+```
+
+The default build inputs are `$PREFIX/share/java/android.jar` and `/system/framework/framework-res.apk`. Override them with `ANDROID_JAR` and `ANDROID_FRAMEWORK_APK` if needed. The first build generates a debug-only signing key in the ignored project `.local/` directory. The script reuses it on later builds so Android can accept updates over this build.
+
+Open the Android package installer from Termux and approve the install there.
+
+```sh
+termux-open --view --content-type application/vnd.android.package-archive projects/devnet-mobile/build/wilko-devnet-mobile-0.1.0-debug.apk
+```
+
+In the app, enter the landing page in **Settings**, save it, and tap **Open dashboard in browser**. A hostname without a scheme defaults to HTTPS. **Connection diagnostics** sends a certificate-validated HTTPS HEAD request. An HTTP status confirms that the server responded to that request. Use the browser to check the actual page.

@@ -1,0 +1,9 @@
+#!/bin/sh
+case "$1:$2" in
+    list:) echo '{"status":{}}' ;;
+    call:status)
+        printf '{"now":%s,"meter":' "$(date +%s)"
+        cat /var/run/wilko-usb-usage/status 2>/dev/null || printf 'null'
+        echo '}' ;;
+    *) exit 2 ;;
+esac

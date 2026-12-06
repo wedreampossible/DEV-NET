@@ -1,0 +1,9 @@
+chain wilko_smb_input {
+    type filter hook input priority -10; policy accept;
+    tcp dport 139 drop
+    iifname != "tailscale0" ip saddr 203.0.113.11 drop
+    iifname "tailscale0" ip saddr 203.0.113.11 ip daddr 203.0.113.10 tcp dport 445 counter return
+    iifname "tailscale0" ip saddr 203.0.113.11 ip daddr 203.0.113.10 tcp dport 443 ct original proto-dst 8443 counter return
+    iifname "tailscale0" counter drop
+    iifname != "br-lan" tcp dport 445 counter drop
+}

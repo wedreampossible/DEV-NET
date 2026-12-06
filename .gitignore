@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+.local/
+.env
+.env.*
+*.pem
+*.key
+*.pass
+*.p12
+*.jks
+*.keystore
+*.log
+projects/devnet-mobile/build/
+router/Reports/
+router/Backups/
+router/Scripts/packages/
