@@ -2,9 +2,27 @@
 USE_PROCD=1
 START=96
 
+owns_history_table() {
+    nft -t list table ip devnet_history 2>/dev/null | grep -Fq 'comment "DEV-NET TCP history v1"'
+}
+
 start_service() {
+    # Forward-hook accounting requires SmartWAN's normal software forwarding path.
+    for option in flow_offloading flow_offloading_hw; do
+        [ "$(uci -q get firewall.@defaults[0].$option || echo 0)" = 0 ] || return 1
+    done
+    if ! owns_history_table; then
+        nft -f /usr/share/devnet-traffic/recent.nft || return 1
+    fi
     procd_open_instance
     procd_set_param command /usr/bin/ucode /usr/share/devnet-traffic/recent.uc
     procd_set_param respawn 60 2 5
     procd_close_instance
+}
+
+service_stopped() {
+    # The exclusive create in start_service prevents adopting another table.
+    if owns_history_table; then
+        nft delete table ip devnet_history
+    fi
 }

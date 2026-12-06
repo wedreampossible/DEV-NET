@@ -10,7 +10,51 @@ function bytesAt(file) {
     return raw == null ? null : int(trim(raw));
 }
 
-function snapshot() {
+// The bandwidth monitor drains conntrack byte counters. For TCP history, join
+// the two independent forwarding counters by connection ID and original tuple.
+function historyFlows(output, rules) {
+    let tcp = {}, ended = {}, sockets = {}, seen = {}, table = null, full = false;
+    for (let f in output.flows)
+        if (f[4] == 'tcp' && f[8]) ended[join('|',slice(f,0,4))] = true;
+    for (let item in rules.nftables) {
+        if (item.table?.name == 'devnet_history') table = item.table.handle;
+        let m = item.map;
+        if (!m || m.table != 'devnet_history' || m.family != 'ip') continue;
+        let down = m.name == 'received';
+        if (!down && m.name != 'sent') continue;
+        seen[m.name] = true;
+        // At capacity the kernel may have missed the start of another connection.
+        if (length(m.elem) >= m.size) full = true;
+        for (let entry in m.elem || []) {
+            let e = entry[0]?.elem, tuple = entry[1]?.concat;
+            if (type(e?.val) != 'int' || length(tuple) != 5 || type(e.counter?.bytes) != 'int')
+                die('Unsupported TCP accounting map');
+            let address = slice(tuple,0,4), socket = join('|',address);
+            if (sockets[e.val] && sockets[e.val] != socket)
+                die('Conflicting TCP connection ID');
+            sockets[e.val] = socket;
+            let key = socket+'|'+e.val;
+            let link = (tuple[4] & 0x30000000) == 0x20000000 ? 'usb' : 'home';
+            let f = tcp[key] ||= [...address,'tcp',link,null,null,!!ended[socket],e.val];
+            f[down ? 6 : 7] = e.counter.bytes;
+        }
+    }
+    if (!seen.received || !seen.sent || table == null) die('Missing TCP accounting table');
+    output.boot += '/'+table;
+    let flows = filter(output.flows,f=>f[4]!='tcp');
+    for (let f in values(tcp)) push(flows,f);
+    if (full || length(flows) > limit) {
+        // A truncated, differently ordered set could re-introduce a cumulative
+        // counter as a new flow. Pause this sample instead.
+        output.partial = true;
+        output.accounting = false;
+        output.flows = [];
+    } else {
+        output.flows = flows;
+    }
+}
+
+function snapshot(history) {
     let now = clock(true);
     let output = {
         boot: trim(fs.readfile('/proc/sys/kernel/random/boot_id') || ''),
@@ -41,6 +85,14 @@ function snapshot() {
         output.devices[flow[1]] = { name: null, mac: null };
     }
     table.close();
+    if (history) {
+        let p = fs.popen('/usr/sbin/nft -jn list table ip devnet_history', 'r');
+        if (!p) die('Cannot read TCP accounting');
+        let raw = p.read('all');
+        if (p.close() != 0) die('TCP accounting unavailable');
+        historyFlows(output,json(raw));
+        for (let f in output.flows) output.devices[f[0]] ||= {name:null,mac:null};
+    }
     let alias = {};
     try { alias = json(fs.readfile(asset + 'devices.json') || '{}'); } catch (_) {}
     for (let entry in split(fs.readfile('/proc/net/arp') || '', '\n')) {
@@ -100,8 +152,9 @@ function lookup(ip) {
     return {place:place};
 }
 
-if (ARGV[0] == 'list') print('{"snapshot":{},"locate":{"ip":"String"},"locations":{"ips":"Array"}}\n');
+if (ARGV[0] == 'list') print('{"snapshot":{},"historySnapshot":{},"locate":{"ip":"String"},"locations":{"ips":"Array"}}\n');
 else if (ARGV[0] == 'call' && ARGV[1] == 'snapshot') printf('%J\n', snapshot());
+else if (ARGV[0] == 'call' && ARGV[1] == 'historySnapshot') printf('%J\n', snapshot(true));
 else if (ARGV[0] == 'call' && ARGV[1] == 'locate') {
     let args = json(fs.stdin.read('all') || '{}');
     printf('%J\n', lookup(args.ip));
