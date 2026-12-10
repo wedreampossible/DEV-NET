@@ -32,3 +32,11 @@ id_ed25519*
 /reports/*
 !/reports/devnet-mobile-build-001.md
 !/reports/builds/
+.copilot/
+node_modules/
+*.sqlite*
+*.db
+*.swp
+*~
+.DS_Store
+Thumbs.db
