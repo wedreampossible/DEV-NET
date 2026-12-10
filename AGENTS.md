@@ -10,3 +10,10 @@ Distribute Android releases through App updates and the single DEV-NET-latest.ap
 If the signing tablet cannot reach its publisher, retry the same APK from the wired owner laptop with `python3 tools/publish-mobile.py --wired PATH_TO_APK`. This checks the latest shared mobile build receipt and publishes through the router’s normal atomic replacement.
 
 Test new Android revisions on the connected Galaxy Tab S8 Ultra and mirror the session with scrcpy. Use its authorized ADB connection for repeatable interactions, check the changed behavior on the physical device, and distinguish tablet results from OnePlus or Pixel results.
+
+## Multi-agent coordination & repository synchronization
+
+- **Muse** is the primary local coding agent, coordinating with **Google Antigravity** and **GitHub Copilot CLI** within WILKO's authorized scope.
+- This is a **Public** repository under `@wedreampossible` using its HTTPS GitHub remote with authentication managed by `gh`. Maintain strict zero-secret, zero-credential hygiene (never commit tokens, keys, `.env` files, signing keys, operator credentials, raw logs, backups, or captured network data).
+- Preserve this checkout's branch workflow: work on `main`.
+- Muse (`muse-bin-1.4.28-R10562.1`) runs alongside `devman-drive-backup.service` with `rclone` against Google Drive from `~/DEV-MAN`. Do not create transient temporary files inside tracked directories, and do not run overlapping Git index operations in `~/DEV-MAN` while an `rclone` copy or check cycle is active.
