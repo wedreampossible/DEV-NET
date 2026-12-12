@@ -98,7 +98,8 @@ public final class NasActivity extends Activity {
         page.setFocusableInTouchMode(true);
         setContentView(page);
         label(picking ? "Choose movie folder" : "NAS Files", 28).setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        label(path.isEmpty() ? "WILKO" : "WILKO / " + String.join(" / ", path), 17);
+        String activeShare = (login != null && login.share != null) ? login.share : "DEV-NAS-Shared / WILKO";
+        label(path.isEmpty() ? activeShare : activeShare + " / " + String.join(" / ", path), 17);
         LinearLayout row = new LinearLayout(this);
         page.addView(row);
         button(row, path.isEmpty() ? (picking ? "Cancel" : "Dashboard") : "Up", this::onBackPressed);
@@ -118,10 +119,18 @@ public final class NasActivity extends Activity {
     private void signIn(String message) {
         heading();
         label(message.isEmpty() ? "Sign in to WILKO at " + host : message, 16);
+        EditText shareInput = new EditText(this);
+        shareInput.setSingleLine(true);
+        shareInput.setContentDescription("Share name");
+        String defaultNasHost = getSharedPreferences("devnet", 0).getString(DevNasTunnel.PREF_HOST_KEY, "");
+        boolean isDevNas = !defaultNasHost.isEmpty() && host.equalsIgnoreCase(defaultNasHost);
+        shareInput.setText(isDevNas ? "DEV-NAS-Shared" : "WILKO");
+        shareInput.setHint("DEV-NAS-Shared, DEV-NAS-Media, DEV-NAS-Downloads, or WILKO");
+        page.addView(shareInput);
         EditText user = new EditText(this);
         user.setSingleLine(true);
         user.setContentDescription("Share username");
-        user.setText("wilko-smb");
+        user.setText(isDevNas ? "devnas" : "wilko-smb");
         page.addView(user);
         EditText password = new EditText(this);
         password.setSingleLine(true);
@@ -131,9 +140,10 @@ public final class NasActivity extends Activity {
         password.setSaveEnabled(false);
         page.addView(password);
         button(page, "Connect", () -> {
+            String shareName = shareInput.getText().toString().trim();
             String name = user.getText().toString().trim(), secret = password.getText().toString();
             if (name.isEmpty() || secret.isEmpty()) { password.setError("Enter the share login"); return; }
-            browse(new NasLogin(host, name, secret, ""), true);
+            browse(new NasLogin(host, name, secret, "", shareName.isEmpty() ? "WILKO" : shareName), true);
         });
     }
 

@@ -2,11 +2,25 @@
 set -eu
 umask 077
 cd "$(dirname "$0")"
-platform_jar=${ANDROID_JAR:-${PREFIX:-/usr}/share/java/android.jar}
-framework=${ANDROID_FRAMEWORK_APK:-/system/framework/framework-res.apk}
+sdk_root=${ANDROID_SDK_ROOT:-${ANDROID_HOME:-"$HOME/Android/Sdk"}}
+for bt in "$sdk_root/build-tools/34.0.0" "$sdk_root/build-tools/35.0.0"; do
+    [ -d "$bt" ] && PATH="$bt:$PATH"
+done
+export PATH
+default_jar=${PREFIX:-/usr}/share/java/android.jar
+for candidate in "$sdk_root/platforms/android-35/android.jar" "$sdk_root/platforms/android-34/android.jar"; do
+    if [ -r "$candidate" ]; then
+        default_jar="$candidate"
+        break
+    fi
+done
+platform_jar=${ANDROID_JAR:-"$default_jar"}
+default_framework=/system/framework/framework-res.apk
+[ -r "$default_framework" ] || default_framework="$platform_jar"
+framework=${ANDROID_FRAMEWORK_APK:-"$default_framework"}
 build="$PWD/build"
 state=${DEVNET_SIGNING_DIR:-"$PWD/.local"}
-apk="$build/devnet-mobile-0.2.4.apk"
+apk="$build/devnet-mobile-0.3.0.apk"
 
 for tool in javac jar keytool aapt2 d8 zipalign apksigner python3 flock; do
     command -v "$tool" >/dev/null || { echo "Missing build tool: $tool" >&2; exit 1; }
@@ -35,7 +49,7 @@ Path(sys.argv[1]).write_text(json.dumps(release) + "\n")
 PYMETA
 aapt2 compile --dir res -o "$work/resources.zip"
 aapt2 link -A "$work/assets" -I "$framework" --manifest AndroidManifest.xml -o "$work/base.apk" "$work/resources.zip"
-javac -Xlint:-options --release 8 -classpath "$platform_jar:$work/libs/*" -d "$work/classes" src/com/wilko/devnet/mobile/*.java
+javac -Xlint:-options --release 11 -classpath "$platform_jar:$work/libs/*" -d "$work/classes" src/com/wilko/devnet/mobile/*.java
 jar --create --file "$work/classes.jar" --date=2000-01-01T00:00:00Z -C "$work/classes" .
 d8 --min-api 26 --lib "$platform_jar" --output "$work/dex" "$work/classes.jar" "$work"/libs/*.jar
 python3 - "$work/base.apk" "$work/dex" <<'PYTHON'

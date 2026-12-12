@@ -37,6 +37,7 @@ public final class MainActivity extends Activity {
     private enum Section {
         DASHBOARD("Media"),
         ROUTER("Router tools"),
+        DEV_NAS("DEV-NAS Tunnel"),
         NAS("NAS Files"),
         MEDIA("Media"),
         DEVICES("Devices"),
@@ -65,6 +66,10 @@ public final class MainActivity extends Activity {
     };
     private boolean checking;
     private String diagnosticResult;
+    private EditText devNasHostField, devNasDownloadField;
+    private TextView devNasStatus;
+    private boolean devNasBusy;
+    private String devNasResult;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -82,6 +87,7 @@ public final class MainActivity extends Activity {
         alerts = getSharedPreferences(UpdateAlerts.PREFS, MODE_PRIVATE);
         UpdateAlerts.prepare(this);
         diagnosticResult = saved == null ? null : saved.getString("diagnostic");
+        devNasResult = saved == null ? null : saved.getString("devnas_result");
         show(saved == null ? Section.DASHBOARD : Section.valueOf(saved.getString("section")));
         if (urlField != null && saved != null) {
             urlField.setText(saved.getString("draft", dashboardUrl()));
@@ -124,6 +130,7 @@ public final class MainActivity extends Activity {
     protected void onSaveInstanceState(Bundle out) {
         out.putString("section", current.name());
         out.putString("diagnostic", diagnosticResult);
+        out.putString("devnas_result", devNasResult);
         out.putInt("scroll", scroll.getScrollY());
         if (urlField != null) out.putString("draft", urlField.getText().toString());
         super.onSaveInstanceState(out);
@@ -156,6 +163,9 @@ public final class MainActivity extends Activity {
         diagnosticStatus = null;
         diagnosticButton = null;
         updateButton = null;
+        devNasHostField = null;
+        devNasDownloadField = null;
+        devNasStatus = null;
         scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(BACKGROUND);
@@ -177,10 +187,14 @@ public final class MainActivity extends Activity {
         }
         switch (section) {
             case DASHBOARD:
+                addButton(page, "DEV-NAS · Nextcloud, Stream & Downloads", () -> show(Section.DEV_NAS));
                 addButton(page, "Guest · Watch videos", () -> openSharedMedia("guest"));
                 addButton(page, "DEV-MAN STUDIO · Work media", () -> openSharedMedia("studio"));
                 addButton(page, "Router tools", () -> show(Section.ROUTER));
                 updateButton = addButton(page, UpdateAlerts.label(this), this::openUpdates);
+                break;
+            case DEV_NAS:
+                showDevNas();
                 break;
             case ROUTER:
                 showDashboard();
@@ -243,7 +257,7 @@ public final class MainActivity extends Activity {
         tabs.addView(makeButton("Files", () -> HubLinks.open(this, false, "")), new LinearLayout.LayoutParams(0, -2, 1));
         tabs.addView(makeButton("Network", () -> HubLinks.open(this, true, "")), new LinearLayout.LayoutParams(0, -2, 1));
         Section[] links = {
-            Section.NAS, Section.MEDIA, Section.DEVICES, Section.DIAGNOSTICS, Section.SETTINGS
+            Section.DEV_NAS, Section.NAS, Section.MEDIA, Section.DEVICES, Section.DIAGNOSTICS, Section.SETTINGS
         };
         boolean wide = getResources().getConfiguration().screenWidthDp >= 680;
         LinearLayout row = null;
@@ -266,6 +280,119 @@ public final class MainActivity extends Activity {
             if (i == links.length - 1 && i % 2 == 0) {
                 row.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
             }
+        }
+    }
+
+    private void showDevNas() {
+        addText(page, "Access DEV-NAS Nextcloud Hub, Jellyfin Media, FileBrowser/WebDAV, SMB Shares & Aria2 Downloads securely over Tailscale HTTPS (cellular LTE or Wi-Fi).", 16, MUTED);
+        addText(page, "DEV-NAS Tailscale HTTPS Host", 17, Color.WHITE);
+        devNasHostField = new EditText(this);
+        devNasHostField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        devNasHostField.setSingleLine(true);
+        devNasHostField.setContentDescription("DEV-NAS Tailscale Host");
+        devNasHostField.setHint("nas.example.invalid");
+        devNasHostField.setTextColor(Color.WHITE);
+        devNasHostField.setHintTextColor(MUTED);
+        devNasHostField.setText(preferences.getString(DevNasTunnel.PREF_HOST_KEY, ""));
+        page.addView(devNasHostField, new LinearLayout.LayoutParams(-1, -2));
+
+        devNasStatus = addText(page, devNasResult != null ? devNasResult : "Enter DEV-NAS Tailscale MagicDNS host and tap Save & Check DEV-NAS.", 16, Color.WHITE);
+        devNasStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+
+        addButton(page, "Save & Check DEV-NAS", () -> {
+            if (devNasBusy) return;
+            String host = saveDevNasHost();
+            if (host == null) return;
+            devNasBusy = true;
+            devNasStatus.setText("Checking DEV-NAS over Tailscale HTTPS…");
+            new Thread(() -> {
+                String res = DevNasTunnel.checkHealth(host);
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    devNasBusy = false;
+                    devNasResult = res;
+                    if (devNasStatus != null) devNasStatus.setText(res);
+                });
+            }, "devnas-health").start();
+        });
+
+        addButton(page, "Open DEV-NAS Nextcloud Hub", () -> {
+            String host = saveDevNasHost();
+            if (host != null) openExternalHttps(DevNasTunnel.nextcloudUrl(host));
+        });
+        addButton(page, "Open Jellyfin Media Stream", () -> {
+            String host = saveDevNasHost();
+            if (host != null) openExternalHttps(DevNasTunnel.jellyfinUrl(host));
+        });
+        addButton(page, "Open FileBrowser & WebDAV", () -> {
+            String host = saveDevNasHost();
+            if (host != null) openExternalHttps(DevNasTunnel.filebrowserUrl(host));
+        });
+        addButton(page, "Open AriaNg Download Manager", () -> {
+            String host = saveDevNasHost();
+            if (host != null) openExternalHttps(DevNasTunnel.ariangUrl(host));
+        });
+        addButton(page, "Browse DEV-NAS SMB Shares", () -> {
+            saveDevNasHost();
+            show(Section.NAS);
+        });
+
+        addText(page, "Queue Download to DEV-NAS Aria2", 17, Color.WHITE);
+        devNasDownloadField = new EditText(this);
+        devNasDownloadField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        devNasDownloadField.setSingleLine(true);
+        devNasDownloadField.setContentDescription("Download URL for DEV-NAS");
+        devNasDownloadField.setHint("https://example.org/file.iso or magnet:?xt=...");
+        devNasDownloadField.setTextColor(Color.WHITE);
+        devNasDownloadField.setHintTextColor(MUTED);
+        page.addView(devNasDownloadField, new LinearLayout.LayoutParams(-1, -2));
+
+        addButton(page, "Send URL to DEV-NAS", () -> {
+            if (devNasBusy) return;
+            String host = saveDevNasHost();
+            if (host == null) return;
+            String dlUrl = devNasDownloadField != null ? devNasDownloadField.getText().toString().trim() : "";
+            if (dlUrl.isEmpty()) {
+                if (devNasDownloadField != null) devNasDownloadField.setError("Enter a download URL");
+                return;
+            }
+            devNasBusy = true;
+            if (devNasStatus != null) devNasStatus.setText("Sending URL to DEV-NAS Aria2…");
+            new Thread(() -> {
+                String res = DevNasTunnel.queueDownload(host, dlUrl);
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    devNasBusy = false;
+                    devNasResult = res;
+                    if (devNasStatus != null) devNasStatus.setText(res);
+                });
+            }, "devnas-aria2").start();
+        });
+    }
+
+    private String saveDevNasHost() {
+        if (devNasHostField == null) return null;
+        String raw = devNasHostField.getText().toString().trim();
+        if (raw.isEmpty()) {
+            devNasHostField.setError("Enter DEV-NAS Tailscale MagicDNS host");
+            return null;
+        }
+        try {
+            String clean = DevNasTunnel.cleanHost(raw);
+            preferences.edit().putString(DevNasTunnel.PREF_HOST_KEY, clean).apply();
+            devNasHostField.setText(clean);
+            return clean;
+        } catch (IllegalArgumentException e) {
+            devNasHostField.setError(e.getMessage());
+            return null;
+        }
+    }
+
+    private void openExternalHttps(String url) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (ActivityNotFoundException e) {
+            if (devNasStatus != null) devNasStatus.setText("No browser installed to open " + url);
         }
     }
 

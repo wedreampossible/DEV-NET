@@ -23,9 +23,23 @@ status() {
     set +u
     . /usr/share/libubox/jshn.sh
     mode=unknown; home=-1; usb=-1
-    h=0; u=0
-    if ipv4_default phy0-sta0; then h=1; fi
-    if ipv4_default usb0; then u=1; fi
+    h=0; u=0; w=0; m=0
+    if ipv4_default phy0-sta0 || ipv4_default phy1-sta0; then h=1; fi
+    if ipv4_default wan || ipv4_default eth0; then w=1; fi
+    if ipv4_default usb0 || ipv4_default rndis0 || ipv4_default eth1 || ipv4_default ipheth0; then u=1; fi
+    if ipv4_default wwan0; then m=1; fi
+    wan_carrier=$(cat /sys/class/net/wan/carrier 2>/dev/null || echo 0)
+    wan_speed_raw=$(cat /sys/class/net/wan/speed 2>/dev/null || echo 0)
+    if [ "$wan_speed_raw" -ge 1000 ] 2>/dev/null; then wan_speed="1 Gbps"
+    elif [ "$wan_speed_raw" -gt 0 ] 2>/dev/null; then wan_speed="${wan_speed_raw} Mbps"
+    else wan_speed="1 Gbps"; fi
+    rep_ssid=$(iwinfo phy1-sta0 info 2>/dev/null | sed -n 's/.*ESSID: "\([^"]*\)".*/\1/p' | head -n 1)
+    [ -n "$rep_ssid" ] || rep_ssid=$(iwinfo phy0-sta0 info 2>/dev/null | sed -n 's/.*ESSID: "\([^"]*\)".*/\1/p' | head -n 1)
+    [ -n "$rep_ssid" ] || rep_ssid=$(uci -q get wireless.wwan_sta.ssid || true)
+    lan_up=0
+    for lp in lan1 lan2; do
+        if [ "$(cat "/sys/class/net/$lp/carrier" 2>/dev/null || echo 0)" = "1" ]; then lan_up=$((lan_up + 1)); fi
+    done
     plan=/var/run/wilko-balance/current
     active=''
     if [ -r "$plan" ]; then read -r unused active unused1 unused2 < "$plan" || active=''; fi
@@ -38,7 +52,10 @@ status() {
         cellular:*:1) mode=usb; home=0; usb=100 ;;
         *:1:0|:1:1) mode=home; home=100; usb=0 ;;
         :0:1) mode=usb; home=0; usb=100 ;;
-        *:0:0) mode=offline; home=0; usb=0 ;;
+        *:0:0)
+            if [ "$w" = 1 ]; then mode=wan; home=100; usb=0
+            elif [ "$m" = 1 ]; then mode=modem; home=0; usb=100
+            else mode=offline; home=0; usb=0; fi ;;
     esac
     if [ -z "$active" ] && [ -r /etc/nftables.d/42-wilko-uplinks.nft ] &&
        head -1 /etc/nftables.d/42-wilko-uplinks.nft | grep -Eq '^# smartwan-uplinks (auto|manual) [0-9]+ 0 [01]$'; then
@@ -46,6 +63,15 @@ status() {
     fi
     json_init
     json_add_string mode "$mode"; json_add_int home "$home"; json_add_int usb "$usb"
+    json_add_boolean wanConnected "$([ "$w" = 1 ] || [ "$wan_carrier" = 1 ] && echo 1 || echo 0)"
+    json_add_string wanSpeed "$wan_speed"
+    json_add_boolean repeaterConnected "$h"
+    json_add_string repeaterSsid "$rep_ssid"
+    json_add_boolean usbConnected "$u"
+    json_add_boolean modemConnected "$m"
+    json_add_int lanPortsUp "$lan_up"
+    json_add_boolean wifi5gUp "$([ -d /sys/class/net/phy0-ap0 ] && echo 1 || echo 0)"
+    json_add_boolean wifi2gUp "$([ -d /sys/class/net/phy1-ap0 ] && echo 1 || echo 0)"
     if sharing; then json_add_boolean sharing 1; else json_add_boolean sharing 0; fi
     if "$guard" storage >/dev/null 2>&1; then json_add_int nasKiB "$(free_kib /mnt/nas)"; else json_add_int nasKiB -1; fi
     if awk '$3=="179:2" && $5=="/overlay" && $(NF-2)=="ext4" {ok=1}END{exit !ok}' /proc/self/mountinfo; then

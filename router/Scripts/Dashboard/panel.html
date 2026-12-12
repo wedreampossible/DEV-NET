@@ -2,7 +2,7 @@
   <div class="sw-hub-head">
     <div class="sw-header">
       <span class="sw-brandmark" aria-hidden="true"><i></i><i></i><i></i></span>
-      <h1>DEV-NET</h1><span class="sw-product">Media NAS</span>
+      <h1>DEV-ROUTER</h1><span class="sw-product">Connections &amp; Media</span>
       <span class="sw-device-tag">GL-AXT1800</span>
     </div>
 
@@ -25,18 +25,27 @@
   </section>
   <section id="sw-network" class="sw-shell" aria-label="Network" hidden>
     <section class="sw-routing" aria-labelledby="sw-mode">
-      <div class="sw-hero-top"><span class="sw-kicker">Internet routing</span><span class="sw-online" id="sw-online">Checking</span></div>
+      <div class="sw-hero-top"><span class="sw-kicker">DEV-ROUTER Internet Uplinks</span><span class="sw-online" id="sw-online">Checking</span></div>
       <h2 id="sw-mode">Checking uplinks</h2>
       <div class="sw-providers">
-        <div><span>Home Wi-Fi</span><strong id="sw-home">—</strong></div>
-        <div><span>USB tether</span><strong id="sw-usb">—</strong></div>
+        <div><span id="sw-home-label">Wi-Fi Repeater</span><strong id="sw-home">—</strong></div>
+        <div><span>USB Phone Tethering</span><strong id="sw-usb">—</strong></div>
       </div>
       <div class="sw-split" aria-hidden="true"><i id="sw-bar-home"></i><i id="sw-bar-usb"></i></div>
       <div class="sw-caption">Share of new connections</div>
+      <dl class="sw-metrics" id="sw-plain-connections" style="margin-top:14px">
+        <div><dt>Ethernet (WAN Port)</dt><dd id="sw-conn-wan">Cable Unplugged — Ready for Spectrum Router</dd></div>
+        <div><dt>Wi-Fi Repeater</dt><dd id="sw-conn-repeater">Checking…</dd></div>
+        <div><dt>USB Phone Tethering</dt><dd id="sw-conn-usb">No Phone Plugged In</dd></div>
+        <div><dt>LTE / 5G Cellular Modem</dt><dd id="sw-conn-modem">No Cellular Modem Plugged In</dd></div>
+        <div><dt>DEV-ROUTER-5ghz (Fast Wi-Fi 6)</dt><dd id="sw-conn-wifi5">Broadcasting Live</dd></div>
+        <div><dt>DEV-ROUTER-2.4ghz (Long-Range Wi-Fi)</dt><dd id="sw-conn-wifi2">Broadcasting Live</dd></div>
+        <div><dt>Wired LAN Switch Ports</dt><dd id="sw-conn-lan">Active</dd></div>
+      </dl>
     </section>
 
     <section class="sw-usage" aria-labelledby="sw-usage-heading">
-      <h2 id="sw-usage-heading">USB tether usage</h2>
+      <h2 id="sw-usage-heading">USB Phone Tethering usage</h2>
       <dl class="sw-usage-values">
         <div><dt>Download</dt><dd id="sw-usage-rx">—</dd></div>
         <div><dt>Upload</dt><dd id="sw-usage-tx">—</dd></div>
@@ -118,8 +127,8 @@
       <summary>Adjust balance<span class="sw-chevron" aria-hidden="true"></span></summary>
       <div class="sw-policy-body">
       <div class="sw-policy-links">
-        <label><input type="checkbox" role="switch" id="sw-en-home" disabled> Home Wi-Fi <small id="sw-link-home"></small></label>
-        <label><input type="checkbox" role="switch" id="sw-en-usb" disabled> USB tether <small id="sw-link-usb"></small></label>
+        <label><input type="checkbox" role="switch" id="sw-en-home" disabled> Wi-Fi Repeater <small id="sw-link-home"></small></label>
+        <label><input type="checkbox" role="switch" id="sw-en-usb" disabled> USB Phone Tethering <small id="sw-link-usb"></small></label>
       </div>
       <label class="sw-policy-mode">Mode <select id="sw-policy-mode" disabled><option value="auto">Automatic</option><option value="manual">Manual ratio</option></select></label>
       <div id="sw-policy-manual" hidden>
@@ -136,7 +145,7 @@
     <section class="sw-speed" aria-labelledby="sw-speed-heading">
       <div class="sw-speed-heading"><h2 id="sw-speed-heading">Speed comparison</h2><span>Mbps</span></div>
       <table aria-label="Router download and upload speeds in megabits per second">
-        <thead><tr><td></td><th scope="col">Home<br>Wi-Fi</th><th scope="col">USB<br>tether</th><th scope="col">Both<br><small>Fixed 50/50</small></th></tr></thead>
+        <thead><tr><td></td><th scope="col">Wi-Fi<br>Repeater</th><th scope="col">USB Phone<br>Tethering</th><th scope="col">Both<br><small>Fixed 50/50</small></th></tr></thead>
         <tbody>
           <tr><th scope="row">Download</th><td id="sw-home-down">—</td><td id="sw-usb-down">—</td><td id="sw-both-down">—</td></tr>
           <tr><th scope="row">Upload</th><td id="sw-home-up">—</td><td id="sw-usb-up">—</td><td id="sw-both-up">—</td></tr>

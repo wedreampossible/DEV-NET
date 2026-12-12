@@ -43,7 +43,7 @@ function bindUsage(el) {
             });
             const age = now - meter.updated;
             const state = age < 0 || age > 20 ? 'Last known reading' :
-                (meter.present ? 'USB attached' : 'USB detached');
+                (meter.present ? 'Phone plugged in' : 'No Phone Plugged In');
             el('usage-window').textContent = state + ' · Since ' + new Date(meter.since * 1000).toLocaleString() +
                 (meter.gap ? ' · Partial total after a counter gap.' : '');
         } catch (_) {
@@ -61,7 +61,7 @@ function bindUplinks(el,allowed,onMode) {
     function controls() {
         const manual=mode.value==='manual' && h.checked && u.checked;
         el('policy-manual').hidden=!manual;
-        el('policy-ratio').textContent=pct.value+'% home / '+(100-Number(pct.value))+'% USB';
+        el('policy-ratio').textContent=pct.value+'% Wi-Fi Repeater / '+(100-Number(pct.value))+'% USB Phone Tethering';
         const locked=!allowed||busy||!saved;
         h.disabled=u.disabled=mode.disabled=locked;
         pct.disabled=locked||!manual;
@@ -87,7 +87,7 @@ function bindUplinks(el,allowed,onMode) {
                 h.checked=saved.home; u.checked=saved.usb; mode.value=saved.mode; pct.value=saved.percent;
             }
             for (const [i,name] of ['home','usb'].entries())
-                el('link-'+name).textContent=data.connected[i]?'Connected':'Disconnected';
+                el('link-'+name).textContent=data.connected[i]?'Connected':(name==='usb'?'No Phone Plugged In':'Not Connected');
             el('policy-live').textContent='';
         } catch (_) {
             if(id!==seq)return;
@@ -255,7 +255,7 @@ function bindSpeedTest(el, allowed) {
     const button = el('speed-run'), compare = el('compare-run'), info = el('speed-info');
     const large = el('large-run');
     let largeReady = false, lastGraph = '';
-    const names = {home: 'Home Wi-Fi', usb: 'USB tether', both: 'Both · fixed 50/50'};
+    const names = {home: 'Wi-Fi Repeater', usb: 'USB Phone Tethering', both: 'Both · fixed 50/50'};
     const directButton = el('direct-run'), directInfo = el('direct-info');
     const remotePhone = location.host === '203.0.113.10:8443';
     el('phone-speed').hidden = !remotePhone;
@@ -348,7 +348,7 @@ function bindSpeedTest(el, allowed) {
         if (mode === 'manual') message = 'Select Automatic in Adjust balance to compare splits.';
         if (mode === 'auto') message = !dual ? 'Both uplinks must be active.' :
             home === 50 ? 'Current automatic split is already 50/50.' :
-            'Current automatic split · '+home+'% home Wi-Fi / '+usb+'% USB tether';
+            'Current automatic split · '+home+'% Wi-Fi Repeater / '+usb+'% USB Phone Tethering';
         el('current-split').textContent = message;
         el('large-ready').textContent = largeReady ? 'Keep Wi-Fi off on the tethered OnePlus. Use Tailscale to view the graph over cellular.' : message;
         large.disabled = button.disabled || !largeReady;
@@ -435,9 +435,16 @@ return view.extend({
             const set = (id, value) => { el(id).textContent = value; };
             function drawMode(s) {
                 const balanced = {auto:'Automatic balancing', manual:'Manual balancing'};
-                const labels = {balanced:balanced[policyMode] || 'Balancing connections', home:'Home Wi-Fi only',
-                    usb:'USB tether only', offline:'No uplink', unknown:'Checking uplinks'};
-                set('mode', labels[s.mode] || 'Checking uplinks');
+                const repTitle = s && s.repeaterSsid ? 'Wi-Fi Repeater · Connected to ' + s.repeaterSsid : 'Wi-Fi Repeater active';
+                const wanTitle = s && s.wanConnected ? 'Ethernet (WAN Port) · Connected' : repTitle;
+                const labels = {balanced:balanced[policyMode] || 'Balancing connections',
+                    wan: 'Ethernet (WAN Port) · Connected',
+                    home: s && s.wanConnected ? wanTitle : repTitle,
+                    usb:'USB Phone Tethering active',
+                    modem:'LTE / 5G Cellular Modem active',
+                    offline:'Cable Unplugged — Ready for Spectrum Router',
+                    unknown:'Checking connections'};
+                set('mode', labels[s.mode] || 'Checking connections');
             }
             function draw(s) {
                 if (!s || typeof s.sharing !== 'boolean' || !['on','off','unavailable'].includes(s.cellular)) {
@@ -445,8 +452,34 @@ return view.extend({
                 }
                 snapshot = s;
                 drawMode(s);
-                set('online', ({balanced:'2 in use',home:'1 in use',usb:'1 in use',offline:'Offline'})[s.mode] || 'Checking');
-                el('online').dataset.active = String(['balanced','home','usb'].includes(s.mode));
+                if (el('home-label')) {
+                    el('home-label').textContent = s.repeaterSsid ? ('Wi-Fi Repeater (' + s.repeaterSsid + ')') : 'Wi-Fi Repeater';
+                }
+                if (el('conn-wan')) {
+                    el('conn-wan').textContent = s.wanConnected ? ('Connected · ' + (s.wanSpeed || '1 Gbps')) : 'Cable Unplugged — Ready for Spectrum Router';
+                }
+                if (el('conn-repeater')) {
+                    el('conn-repeater').textContent = s.repeaterConnected
+                        ? ('Connected to ' + (s.repeaterSsid || 'Upstream Wi-Fi'))
+                        : 'Not Connected to Upstream Wi-Fi';
+                }
+                if (el('conn-usb')) {
+                    el('conn-usb').textContent = s.usbConnected ? 'Connected' : 'No Phone Plugged In';
+                }
+                if (el('conn-modem')) {
+                    el('conn-modem').textContent = s.modemConnected ? 'Connected' : 'No Cellular Modem Plugged In';
+                }
+                if (el('conn-wifi5')) {
+                    el('conn-wifi5').textContent = s.wifi5gUp === false ? 'Off' : 'Broadcasting Live (5 GHz · 80 MHz Wi-Fi 6)';
+                }
+                if (el('conn-wifi2')) {
+                    el('conn-wifi2').textContent = s.wifi2gUp === false ? 'Off' : 'Broadcasting Live (2.4 GHz)';
+                }
+                if (el('conn-lan')) {
+                    el('conn-lan').textContent = (Number.isInteger(s.lanPortsUp) ? (s.lanPortsUp + ' Ethernet port(s) connected') : 'Active');
+                }
+                set('online', ({balanced:'2 in use',wan:'1 in use',home:'1 in use',usb:'1 in use',modem:'1 in use',offline:'Standby'})[s.mode] || 'Checking');
+                el('online').dataset.active = String(['balanced','wan','home','usb','modem'].includes(s.mode));
                 for (const key of ['home','usb']) {
                     const pct = s[key];
                     const valid = Number.isFinite(pct) && pct >= 0 && pct <= 100;

@@ -6,9 +6,11 @@ import com.hierynomus.msfscc.fileinformation.FileIdBothDirectoryInformation;
 import com.hierynomus.mssmb2.SMB2CreateDisposition;
 import com.hierynomus.mssmb2.SMB2CreateOptions;
 import com.hierynomus.mssmb2.SMB2ShareAccess;
+import com.hierynomus.mssmb2.SMBApiException;
 import com.hierynomus.smbj.SMBClient;
 import com.hierynomus.smbj.SmbConfig;
 import com.hierynomus.smbj.auth.AuthenticationContext;
+import com.hierynomus.smbj.session.Session;
 import com.hierynomus.smbj.share.DiskShare;
 import com.hierynomus.smbj.share.File;
 import java.io.Closeable;
@@ -23,15 +25,26 @@ final class NasClient implements Closeable {
     private final DiskShare share;
 
     NasClient(NasLogin login) throws IOException {
-        client = new SMBClient(SmbConfig.builder().withSigningRequired(true)
-                // Viewers can pause or consume buffered data for minutes between reads.
-                // Bound outstanding requests while leaving an idle SMB session connected.
-                .withTimeout(12, TimeUnit.SECONDS)
+        client = new SMBClient(SmbConfig.builder().withSigningEnabled(true)
+                // Viewers and cellular LTE + Tailscale tunnels need generous read/transact timeouts.
+                .withTimeout(25, TimeUnit.SECONDS)
+                .withSoTimeout(30, TimeUnit.SECONDS)
                 .withDfsEnabled(false).withDirectoryLeasingEnabled(false).build());
         try {
-            share = (DiskShare) client.connect(login.host).authenticate(
-                    new AuthenticationContext(login.user, login.password.toCharArray(), ""))
-                    .connectShare("WILKO");
+            Session session = client.connect(login.host).authenticate(
+                    new AuthenticationContext(login.user, login.password.toCharArray(), ""));
+            String wanted = (login.share == null || login.share.isEmpty()) ? "WILKO" : login.share;
+            DiskShare connected;
+            try {
+                connected = (DiskShare) session.connectShare(wanted);
+            } catch (SMBApiException firstErr) {
+                if ("WILKO".equalsIgnoreCase(wanted)) {
+                    connected = (DiskShare) session.connectShare("DEV-NAS-Shared");
+                } else {
+                    throw firstErr;
+                }
+            }
+            share = connected;
         } catch (IOException | RuntimeException e) {
             client.close();
             throw e;

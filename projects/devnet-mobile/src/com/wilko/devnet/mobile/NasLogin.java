@@ -16,13 +16,18 @@ import javax.crypto.spec.GCMParameterSpec;
 
 final class NasLogin {
     private static final String ALIAS = "devnet.smb.password";
-    final String host, user, password, id;
+    final String host, user, password, id, share;
 
     NasLogin(String host, String user, String password, String id) {
+        this(host, user, password, id, "WILKO");
+    }
+
+    NasLogin(String host, String user, String password, String id, String share) {
         this.host = host;
         this.user = user;
         this.password = password;
         this.id = id;
+        this.share = (share == null || share.trim().isEmpty()) ? "WILKO" : share.trim();
     }
 
     static String host(Context context) {
@@ -54,20 +59,22 @@ final class NasLogin {
         cipher.updateAAD(binding(host, user, newId));
         byte[] sealed = cipher.doFinal(password.getBytes(StandardCharsets.UTF_8));
         context.getSharedPreferences("nas", 0).edit().clear().putString("host", host).putString("user", user)
+                .putString("share", share)
                 .putString("id", newId).putString("iv", Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP))
                 .putString("sealed", Base64.encodeToString(sealed, Base64.NO_WRAP)).apply();
-        return new NasLogin(host, user, password, newId);
+        return new NasLogin(host, user, password, newId, share);
     }
 
     static NasLogin load(Context context) throws Exception {
         SharedPreferences prefs = context.getSharedPreferences("nas", 0);
         String host = host(context), user = prefs.getString("user", ""), id = prefs.getString("id", "");
+        String share = prefs.getString("share", "WILKO");
         if (host.isEmpty() || !host.equals(prefs.getString("host", "")) || id.isEmpty()) return null;
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(Cipher.DECRYPT_MODE, key(false),
                 new GCMParameterSpec(128, Base64.decode(prefs.getString("iv", ""), Base64.DEFAULT)));
         cipher.updateAAD(binding(host, user, id));
         byte[] password = cipher.doFinal(Base64.decode(prefs.getString("sealed", ""), Base64.DEFAULT));
-        return new NasLogin(host, user, new String(password, StandardCharsets.UTF_8), id);
+        return new NasLogin(host, user, new String(password, StandardCharsets.UTF_8), id, share);
     }
 }
