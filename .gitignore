@@ -40,3 +40,7 @@ node_modules/
 *~
 .DS_Store
 Thumbs.db
+
+# Private deployment settings
+local.properties
+fleet-local-overrides.json

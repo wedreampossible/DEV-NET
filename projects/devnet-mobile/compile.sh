@@ -66,9 +66,11 @@ cp -R res "$work/res"
 
 if [ -f "$HOME/.config/devman/fleet-local-overrides.json" ]; then
     python3 - "$HOME/.config/devman/fleet-local-overrides.json" "$work/assets/fleet-defaults.json" "$work/res/xml/network_security_config.xml" <<'PYOVR'
-import json, sys
+import json, sys, ipaddress
 from pathlib import Path
-src = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+sys.path.insert(0, str(Path("../../tools").resolve()))
+from fleet_settings import read_private
+src = json.loads(read_private(Path(sys.argv[1])))
 out = {
     "dev_nas_ts_fqdn": src.get("dev_nas_ts_fqdn", ""),
     "update_hub_lan_url": src.get("update_hub_lan_url", ""),
@@ -83,7 +85,7 @@ hosts = ["dev-router.lan", "localhost"]
 for k in ("dev_router_lan_ip", "dev_node_lan_ip", "dev_node_ts_ip"):
     v = (src.get(k) or "").strip()
     if v and v not in hosts:
-        hosts.append(v)
+        hosts.append(str(ipaddress.ip_address(v)))
 doms = "\n".join(f'        <domain includeSubdomains="true">{h}</domain>' for h in hosts)
 nsc = (
     '<?xml version="1.0" encoding="utf-8"?>\n'
@@ -109,9 +111,10 @@ release = {"package": manifest.get("package"), "code": int(manifest.attrib[andro
 Path(sys.argv[1]).write_text(json.dumps(release) + "\n")
 PYMETA
 
+python3 ../../tools/fleet_settings.py --mobile "$work/sources"
 aapt2 compile --dir "$work/res" -o "$work/resources.zip"
 aapt2 link -A "$work/assets" -I "$framework" --manifest AndroidManifest.xml -o "$work/base.apk" "$work/resources.zip"
-javac -Xlint:-options --release 11 -classpath "$platform_jar:$work/libs/*" -d "$work/classes" src/com/wilko/devnet/mobile/*.java
+javac -Xlint:-options --release 11 -classpath "$platform_jar:$work/libs/*" -d "$work/classes" "$work/sources"/*.java
 jar --create --file "$work/classes.jar" --date=2000-01-01T00:00:00Z -C "$work/classes" .
 d8 --min-api 26 --lib "$platform_jar" --output "$work/dex" "$work/classes.jar" "$work"/libs/*.jar
 python3 - "$work/base.apk" "$work/dex" <<'PYTHON'

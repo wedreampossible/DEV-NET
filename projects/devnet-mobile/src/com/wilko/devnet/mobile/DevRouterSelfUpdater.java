@@ -255,8 +255,24 @@ final class DevRouterSelfUpdater {
         if (l.startsWith("https://") || l.contains(":8488")) {
             return "5G/LTE Tailscale HTTPS";
         }
-        if (l.contains("100.")) return "5G/LTE Tailscale Direct";
+        if (isOverlay(l)) return "5G/LTE Tailscale Direct";
         return "LAN / Wi-Fi (DEV-ROUTER)";
+    }
+
+    private static boolean isOverlay(String url) {
+        try {
+            String host = new URL(url).getHost().toLowerCase(Locale.ROOT);
+            if (host.endsWith(".lan") || host.equals("localhost")) return false;
+            if (host.matches("[0-9.]+")) {
+                String[] parts = host.split("[.]");
+                if (parts.length != 4 || !parts[0].equals("100")) return false;
+                int subnet = Integer.parseInt(parts[1]);
+                return subnet >= 64 && subnet < 128;
+            }
+            return host.contains(".");
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     static ProbeResult probeManifest(List<String> hubBases, String packageName) {
@@ -264,7 +280,7 @@ final class DevRouterSelfUpdater {
         for (String base : hubBases) {
             HttpURLConnection conn = null;
             try {
-                boolean isLan = !base.startsWith("https://") && !base.contains("100.");
+                boolean isLan = !base.startsWith("https://") && !isOverlay(base);
                 conn = (HttpURLConnection) new URL(base + "/api/manifest.json").openConnection();
                 conn.setRequestMethod("GET");
                 conn.setConnectTimeout(isLan ? 2200 : 5000);

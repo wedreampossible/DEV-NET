@@ -14,7 +14,7 @@ import uuid
 
 
 ROOT = Path(__file__).resolve().parents[1]
-REMOTES = {"git" + "@github.com:wedreampossible/DEV-NET.git", "https://github.com/wedreampossible/DEV-NET.git"}
+REMOTES = {"https://github.com/wedreampossible/DEV-NET.git"}
 OUTPUT = {
     "mobile": Path("projects/devnet-mobile/build/devnet-mobile-0.3.0.apk"),
     "router": Path("router/build/devnet-router-arm64.tar.gz"),

@@ -41,6 +41,7 @@ def firmware(kit, kind):
     return p
 
 
+# RFC 1918 and RFC 6598 define these address ranges independently of local settings.
 def lan(value):
     addr=ipaddress.IPv4Address(value)
     if not any(addr in n for n in map(ipaddress.ip_network,((0xc0a80000,16),(0x0a000000,8),(0xac100000,12)))):
