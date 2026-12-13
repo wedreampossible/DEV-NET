@@ -642,16 +642,16 @@ public final class MainActivity extends Activity {
             PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
             return Build.VERSION.SDK_INT >= 28 ? (int) pi.getLongVersionCode() : pi.versionCode;
         } catch (Exception e) {
-            return 20;
+            return 21;
         }
     }
 
     private String currentVersionName() {
         try {
             PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
-            return pi.versionName != null ? pi.versionName : "0.3.1";
+            return pi.versionName != null ? pi.versionName : "0.3.2";
         } catch (Exception e) {
-            return "0.3.1";
+            return "0.3.2";
         }
     }
 
@@ -708,8 +708,16 @@ public final class MainActivity extends Activity {
         devRouterUpdateStatus.setTypeface(Typeface.MONOSPACE);
         devRouterUpdateStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
 
-        addButton(page, "Check & Pull Update from DEV-ROUTER", () -> runDevRouterSelfUpdate(true));
-        addButton(page, "Open DEV-APP & AURGA KVM", this::openDevAppAndAurgaKvm);
+        addButton(page, "Update from DEV-ROUTER (SHA-256 Verified)", () -> runDevRouterSelfUpdate(true));
+        addButton(page, "Open DEV-APP / AURGA KVM", this::openDevAppAndAurgaKvm);
+        addButton(page, "Open Live Touch Browser KVM", () -> {
+            saveDevRouterUrls();
+            String lan = preferences.getString(DevRouterSelfUpdater.PREF_HUB_LAN_KEY, defLan);
+            String lte = preferences.getString(DevRouterSelfUpdater.PREF_HUB_LTE_KEY, defLte);
+            String base = isOnWifiTransport() ? lan : lte;
+            while (base.endsWith("/")) base = base.substring(0, base.length() - 1);
+            openExternalHttps(base + "/kvm?touch=1");
+        });
         addButton(page, "Open DEV-ROUTER Release Hub Portal", () -> {
             saveDevRouterUrls();
             String lan = preferences.getString(DevRouterSelfUpdater.PREF_HUB_LAN_KEY, defLan);

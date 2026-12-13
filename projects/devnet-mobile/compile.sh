@@ -34,7 +34,7 @@ if [ -d "$HOME/.config/devman/android-signing" ]; then
     default_state="$HOME/.config/devman/android-signing"
 fi
 state=${DEVNET_SIGNING_DIR:-$default_state}
-apk="$build/devnet-mobile-0.3.1.apk"
+apk="$build/devnet-mobile-0.3.2.apk"
 hub_apk="$build/DEV-NET-Mobile.apk"
 
 for tool in java javac jar keytool aapt2 d8 zipalign apksigner python3 flock; do
