@@ -3,13 +3,21 @@ package com.wilko.devnet.mobile;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
+import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.text.InputType;
 import android.view.View;
 import android.widget.Button;
@@ -17,10 +25,19 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import java.util.List;
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLException;
 
@@ -38,6 +55,7 @@ public final class MainActivity extends Activity {
         DASHBOARD("Media"),
         ROUTER("Router tools"),
         DEV_NAS("DEV-NAS Tunnel"),
+        DEV_ROUTER_UPDATES("Update from DEV-ROUTER"),
         NAS("NAS Files"),
         MEDIA("Media"),
         DEVICES("Devices"),
@@ -71,12 +89,28 @@ public final class MainActivity extends Activity {
     private boolean devNasBusy;
     private String devNasResult;
 
+    private static final int REQ_ALLOW_DEVROUTER_INSTALL = 3101;
+    private JSONObject bundledFleetDefaults = new JSONObject();
+    private EditText devRouterLanField, devRouterLteField;
+    private TextView devRouterUpdateStatus;
+    private boolean devRouterUpdateBusy;
+    private String devRouterUpdateResult;
+    private File pendingDevRouterApk;
+    private String pendingDevRouterSha;
+
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         getWindow().setStatusBarColor(BACKGROUND);
         getWindow().setNavigationBarColor(BACKGROUND);
         preferences = getSharedPreferences("devnet", MODE_PRIVATE);
+        loadBundledFleetDefaults();
+        if (!preferences.contains(DevNasTunnel.PREF_HOST_KEY)) {
+            String bundledNas = bundledDefault("dev_nas_ts_fqdn", "");
+            if (!bundledNas.isEmpty()) {
+                preferences.edit().putString(DevNasTunnel.PREF_HOST_KEY, bundledNas).apply();
+            }
+        }
         if (!preferences.getBoolean("shared_router_setup", false)) {
             if (dashboardUrl().isEmpty() || (SharedRouter.DASHBOARD.equals(dashboardUrl())
                     && !preferences.contains(CERT_DIGEST))) {
@@ -88,7 +122,16 @@ public final class MainActivity extends Activity {
         UpdateAlerts.prepare(this);
         diagnosticResult = saved == null ? null : saved.getString("diagnostic");
         devNasResult = saved == null ? null : saved.getString("devnas_result");
-        show(saved == null ? Section.DASHBOARD : Section.valueOf(saved.getString("section")));
+        devRouterUpdateResult = saved == null ? null : saved.getString("devrouter_update_result");
+        Section startSec = saved == null ? Section.DASHBOARD : Section.valueOf(saved.getString("section"));
+        if (saved == null && getIntent() != null && getIntent().getBooleanExtra("open_dev_router_updates", false)) {
+            startSec = Section.DEV_ROUTER_UPDATES;
+        }
+        show(startSec);
+        if (saved == null && getIntent() != null && getIntent().getBooleanExtra("auto_check_dev_router", false)) {
+            show(Section.DEV_ROUTER_UPDATES);
+            runDevRouterSelfUpdate(true);
+        }
         if (urlField != null && saved != null) {
             urlField.setText(saved.getString("draft", dashboardUrl()));
         }
@@ -106,7 +149,26 @@ public final class MainActivity extends Activity {
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        if (UpdateAlerts.ACTION.equals(intent.getAction())) openUpdates();
+        if (intent != null && intent.getBooleanExtra("auto_check_dev_router", false)) {
+            show(Section.DEV_ROUTER_UPDATES);
+            runDevRouterSelfUpdate(true);
+            return;
+        }
+        if (intent != null && intent.getBooleanExtra("open_dev_router_updates", false)) {
+            show(Section.DEV_ROUTER_UPDATES);
+            return;
+        }
+        if (UpdateAlerts.ACTION.equals(intent != null ? intent.getAction() : null)) openUpdates();
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_ALLOW_DEVROUTER_INSTALL
+                && pendingDevRouterApk != null
+                && pendingDevRouterSha != null
+                && getPackageManager().canRequestPackageInstalls()) {
+            launchDevRouterInstaller(pendingDevRouterApk, pendingDevRouterSha);
+        }
     }
 
     @Override protected void onStart() {
@@ -131,6 +193,7 @@ public final class MainActivity extends Activity {
         out.putString("section", current.name());
         out.putString("diagnostic", diagnosticResult);
         out.putString("devnas_result", devNasResult);
+        out.putString("devrouter_update_result", devRouterUpdateResult);
         out.putInt("scroll", scroll.getScrollY());
         if (urlField != null) out.putString("draft", urlField.getText().toString());
         super.onSaveInstanceState(out);
@@ -166,7 +229,11 @@ public final class MainActivity extends Activity {
         devNasHostField = null;
         devNasDownloadField = null;
         devNasStatus = null;
+        devRouterLanField = null;
+        devRouterLteField = null;
+        devRouterUpdateStatus = null;
         scroll = new ScrollView(this);
+        scroll.setFitsSystemWindows(true);
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(BACKGROUND);
         page = new LinearLayout(this);
@@ -177,7 +244,7 @@ public final class MainActivity extends Activity {
         setContentView(scroll);
         page.requestFocus();
 
-        addText(page, "DEV-NET", 14, ACCENT);
+        addText(page, "DEV-NET v0.3.1", 14, ACCENT);
         TextView heading = addText(page, section == Section.DASHBOARD ? "Media NAS" : section.label, 32, Color.WHITE);
         heading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         heading.setAccessibilityHeading(true);
@@ -188,6 +255,8 @@ public final class MainActivity extends Activity {
         switch (section) {
             case DASHBOARD:
                 addButton(page, "DEV-NAS · Nextcloud, Stream & Downloads", () -> show(Section.DEV_NAS));
+                addButton(page, "Update from DEV-ROUTER (:18488 / 5G-LTE :8488)", () -> show(Section.DEV_ROUTER_UPDATES));
+                addButton(page, "Open DEV-APP & AURGA KVM", this::openDevAppAndAurgaKvm);
                 addButton(page, "Guest · Watch videos", () -> openSharedMedia("guest"));
                 addButton(page, "DEV-MAN STUDIO · Work media", () -> openSharedMedia("studio"));
                 addButton(page, "Router tools", () -> show(Section.ROUTER));
@@ -195,6 +264,9 @@ public final class MainActivity extends Activity {
                 break;
             case DEV_NAS:
                 showDevNas();
+                break;
+            case DEV_ROUTER_UPDATES:
+                showDevRouterUpdates();
                 break;
             case ROUTER:
                 showDashboard();
@@ -528,6 +600,220 @@ public final class MainActivity extends Activity {
         } finally {
             if (connection != null) connection.disconnect();
         }
+    }
+
+    private void loadBundledFleetDefaults() {
+        try (InputStream is = getAssets().open("fleet-defaults.json");
+             BufferedReader br = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
+            StringBuilder sb = new StringBuilder();
+            String ln;
+            while ((ln = br.readLine()) != null) sb.append(ln);
+            bundledFleetDefaults = new JSONObject(sb.toString());
+        } catch (Exception ignored) {
+            bundledFleetDefaults = new JSONObject();
+        }
+    }
+
+    private String bundledDefault(String key, String fallback) {
+        if (bundledFleetDefaults != null) {
+            String v = bundledFleetDefaults.optString(key, "").trim();
+            if (!v.isEmpty()) return v;
+        }
+        return fallback;
+    }
+
+    private boolean isOnWifiTransport() {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return false;
+            for (Network n : cm.getAllNetworks()) {
+                NetworkCapabilities nc = cm.getNetworkCapabilities(n);
+                if (nc != null && nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                        && nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+                    return true;
+                }
+            }
+        } catch (Exception ignored) {}
+        return false;
+    }
+
+    private int currentVersionCode() {
+        try {
+            PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+            return Build.VERSION.SDK_INT >= 28 ? (int) pi.getLongVersionCode() : pi.versionCode;
+        } catch (Exception e) {
+            return 20;
+        }
+    }
+
+    private String currentVersionName() {
+        try {
+            PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+            return pi.versionName != null ? pi.versionName : "0.3.1";
+        } catch (Exception e) {
+            return "0.3.1";
+        }
+    }
+
+    private void openDevAppAndAurgaKvm() {
+        try {
+            Intent intent = new Intent();
+            intent.setComponent(new ComponentName("org.devman.fieldops", "org.devman.fieldops.MainActivity"));
+            intent.putExtra("open_tab", 7);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            startActivity(intent);
+        } catch (Exception e) {
+            Intent launch = getPackageManager().getLaunchIntentForPackage("org.devman.fieldops");
+            if (launch != null) {
+                launch.putExtra("open_tab", 7);
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(launch);
+            } else {
+                Toast.makeText(this, "DEV-APP is not installed yet — check DEV-ROUTER Release Hub.", Toast.LENGTH_LONG).show();
+                show(Section.DEV_ROUTER_UPDATES);
+            }
+        }
+    }
+
+    private void showDevRouterUpdates() {
+        addText(page, "Self-Hosted DEV-ROUTER Update & Release Hub (Wi-Fi/LAN :18488 -> 5G/LTE Tailscale HTTPS :8488). Verifies 100% cryptographic SHA-256 with zero Google Drive dependency.", 16, MUTED);
+
+        String defLan = bundledDefault("update_hub_lan_url", DevRouterSelfUpdater.DEFAULT_HUB_LAN_URL);
+        String defLte = bundledDefault("update_hub_lte_url", DevRouterSelfUpdater.DEFAULT_HUB_LTE_URL);
+
+        addText(page, "DEV-ROUTER LAN / Wi-Fi Update Hub", 16, Color.WHITE);
+        devRouterLanField = new EditText(this);
+        devRouterLanField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        devRouterLanField.setSingleLine(true);
+        devRouterLanField.setTextColor(Color.WHITE);
+        devRouterLanField.setHintTextColor(MUTED);
+        devRouterLanField.setText(preferences.getString(DevRouterSelfUpdater.PREF_HUB_LAN_KEY, defLan));
+        page.addView(devRouterLanField, new LinearLayout.LayoutParams(-1, -2));
+
+        addText(page, "5G / LTE Tailscale HTTPS Update Hub", 16, Color.WHITE);
+        devRouterLteField = new EditText(this);
+        devRouterLteField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        devRouterLteField.setSingleLine(true);
+        devRouterLteField.setTextColor(Color.WHITE);
+        devRouterLteField.setHintTextColor(MUTED);
+        devRouterLteField.setText(preferences.getString(DevRouterSelfUpdater.PREF_HUB_LTE_KEY, defLte));
+        page.addView(devRouterLteField, new LinearLayout.LayoutParams(-1, -2));
+
+        String initialStatus = devRouterUpdateResult != null
+                ? devRouterUpdateResult
+                : ("Installed: DEV-NET Mobile v" + currentVersionName() + " (code " + currentVersionCode() + ")\n"
+                   + "Active Transport: " + (isOnWifiTransport() ? "Wi-Fi / LAN" : "5G / LTE + Tailscale") + "\n"
+                   + "Tap 'Check & Pull Update from DEV-ROUTER' to verify manifest & SHA-256.");
+        devRouterUpdateStatus = addText(page, initialStatus, 15, Color.WHITE);
+        devRouterUpdateStatus.setTypeface(Typeface.MONOSPACE);
+        devRouterUpdateStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+
+        addButton(page, "Check & Pull Update from DEV-ROUTER", () -> runDevRouterSelfUpdate(true));
+        addButton(page, "Open DEV-APP & AURGA KVM", this::openDevAppAndAurgaKvm);
+        addButton(page, "Open DEV-ROUTER Release Hub Portal", () -> {
+            saveDevRouterUrls();
+            String lan = preferences.getString(DevRouterSelfUpdater.PREF_HUB_LAN_KEY, defLan);
+            String lte = preferences.getString(DevRouterSelfUpdater.PREF_HUB_LTE_KEY, defLte);
+            openExternalHttps(isOnWifiTransport() ? lan : lte);
+        });
+    }
+
+    private void saveDevRouterUrls() {
+        SharedPreferences.Editor ed = preferences.edit();
+        if (devRouterLanField != null) {
+            String v = devRouterLanField.getText().toString().trim();
+            if (!v.isEmpty()) ed.putString(DevRouterSelfUpdater.PREF_HUB_LAN_KEY, v);
+        }
+        if (devRouterLteField != null) {
+            String v = devRouterLteField.getText().toString().trim();
+            if (!v.isEmpty()) ed.putString(DevRouterSelfUpdater.PREF_HUB_LTE_KEY, v);
+        }
+        ed.apply();
+    }
+
+    private void runDevRouterSelfUpdate(final boolean verifyDownloadEvenIfCurrent) {
+        if (devRouterUpdateBusy) return;
+        saveDevRouterUrls();
+        devRouterUpdateBusy = true;
+        final boolean onWifi = isOnWifiTransport();
+        final String lan = preferences.getString(DevRouterSelfUpdater.PREF_HUB_LAN_KEY,
+                bundledDefault("update_hub_lan_url", DevRouterSelfUpdater.DEFAULT_HUB_LAN_URL));
+        final String lte = preferences.getString(DevRouterSelfUpdater.PREF_HUB_LTE_KEY,
+                bundledDefault("update_hub_lte_url", DevRouterSelfUpdater.DEFAULT_HUB_LTE_URL));
+        final String tsHttp = bundledDefault("update_hub_ts_http_url", DevRouterSelfUpdater.DEFAULT_HUB_TS_HTTP_URL);
+        final int curCode = currentVersionCode();
+        final String curName = currentVersionName();
+
+        if (devRouterUpdateStatus != null) {
+            devRouterUpdateStatus.setText("Checking DEV-ROUTER manifest (" + (onWifi ? "LAN -> 5G/LTE" : "5G/LTE -> LAN") + ") & verifying SHA-256…");
+        }
+
+        new Thread(() -> {
+            List<String> bases = DevRouterSelfUpdater.orderedBases(lan, lte, tsHttp, !onWifi);
+            DevRouterSelfUpdater.ProbeResult probe = DevRouterSelfUpdater.probeManifest(bases, getPackageName());
+            if (!probe.ok || probe.release == null) {
+                final String err = "DEV-ROUTER Update Hub unreachable: " + probe.error;
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    devRouterUpdateBusy = false;
+                    devRouterUpdateResult = err;
+                    if (devRouterUpdateStatus != null) devRouterUpdateStatus.setText(err);
+                });
+                return;
+            }
+            final DevRouterSelfUpdater.ReleaseInfo rel = probe.release;
+            try {
+                File verified = null;
+                if (rel.versionCode > curCode || verifyDownloadEvenIfCurrent) {
+                    verified = DevRouterSelfUpdater.downloadAndVerify(
+                            rel,
+                            probe.activeBaseUrl,
+                            !onWifi,
+                            UpdateProvider.directory(MainActivity.this));
+                }
+                final File fVerified = verified;
+                final boolean newer = rel.versionCode > curCode;
+                final String msg = "Status      : " + (newer
+                        ? "100% SHA-256 VERIFIED — Starting Upgrade"
+                        : "UP TO DATE · 100% SHA-256 VERIFIED (" + (fVerified != null ? (fVerified.length() / 1024) + " KiB verified" : "current") + ")") + "\n"
+                        + "Installed   : DEV-NET Mobile v" + curName + " (code " + curCode + ")\n"
+                        + "DEV-ROUTER  : v" + rel.versionName + " (code " + rel.versionCode + ")\n"
+                        + "Active Path : " + probe.activePath + " (" + probe.activeBaseUrl + ")\n"
+                        + "SHA-256     : " + rel.sha256;
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    devRouterUpdateBusy = false;
+                    devRouterUpdateResult = msg;
+                    if (devRouterUpdateStatus != null) devRouterUpdateStatus.setText(msg);
+                    if (newer && fVerified != null) {
+                        launchDevRouterInstaller(fVerified, rel.sha256);
+                    }
+                });
+            } catch (Exception e) {
+                final String fail = "Update verification failed: " + e.getMessage();
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    devRouterUpdateBusy = false;
+                    devRouterUpdateResult = fail;
+                    if (devRouterUpdateStatus != null) devRouterUpdateStatus.setText(fail);
+                });
+            }
+        }, "devrouter-self-update").start();
+    }
+
+    private void launchDevRouterInstaller(File verifiedApk, String sha256Hex) {
+        pendingDevRouterApk = verifiedApk;
+        pendingDevRouterSha = sha256Hex;
+        if (!getPackageManager().canRequestPackageInstalls()) {
+            Toast.makeText(this, "Allow DEV-NET to install verified updates from DEV-ROUTER.", Toast.LENGTH_LONG).show();
+            startActivityForResult(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:" + getPackageName())), REQ_ALLOW_DEVROUTER_INSTALL);
+            return;
+        }
+        Uri uri = UpdateProvider.uri(this, sha256Hex);
+        Intent view = new Intent(Intent.ACTION_VIEW).setDataAndType(uri, UpdateProvider.TYPE);
+        view.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        startActivity(view);
     }
 
     private void useSharedRouter() {
