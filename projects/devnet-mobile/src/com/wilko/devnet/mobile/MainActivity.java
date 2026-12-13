@@ -244,7 +244,7 @@ public final class MainActivity extends Activity {
         setContentView(scroll);
         page.requestFocus();
 
-        addText(page, "DEV-NET v0.3.1", 14, ACCENT);
+        addText(page, "DEV-NET v" + currentVersionName(), 14, ACCENT);
         TextView heading = addText(page, section == Section.DASHBOARD ? "Media NAS" : section.label, 32, Color.WHITE);
         heading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         heading.setAccessibilityHeading(true);
